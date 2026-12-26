@@ -22,6 +22,11 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def rect_gap(rect, x, y):
+    rx, ry, w, h = rect
+    return math.hypot(max(rx - x, 0, x - rx - w), max(ry - y, 0, y - ry - h))
+
+
 class Store:
     def __init__(self):
         self.map = load_json("store.json")
@@ -41,15 +46,20 @@ class Store:
         for i in range(self.nx):
             for j in range(self.ny):
                 d = self._gap(i * CELL, j * CELL)
-                if d >= CLEARANCE:
+                if d >= CLEARANCE and self.edge(i * CELL, j * CELL)[0] > CLEARANCE:
                     self.cost[i, j] = 1.0 if d >= 1.0 else 1.5   # prefer the middle of aisles
 
     def _gap(self, x, y):
         """Distance from a point to the nearest shelf or wall."""
         d = min(x, y, self.map["width"] - x, self.map["height"] - y)
-        for rx, ry, w, h in self.map["shelves"]:
-            d = min(d, math.hypot(max(rx - x, 0, x - rx - w), max(ry - y, 0, y - ry - h)))
+        for r in self.map["shelves"]:
+            d = min(d, rect_gap(r, x, y))
         return d
+
+    def edge(self, x, y):
+        """(metres to the nearest no-go area, its name); 0 metres means inside it."""
+        return min(((rect_gap(z["zone"], x, y), z["name"]) for z in self.map.get("restricted", [])),
+                   default=(math.inf, None))
 
     def section_at(self, x, y):
         for s in self.sections:

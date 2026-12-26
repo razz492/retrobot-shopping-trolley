@@ -12,10 +12,6 @@ if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null 
   sudo apt-get update
   sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
 fi
-# The Chromium snap needs permission to use the camera for QR codes.
-if command -v snap >/dev/null && snap list chromium >/dev/null 2>&1; then
-  sudo snap connect chromium:camera || echo "Could not connect the camera to Chromium; QR scanning may not work."
-fi
 
 [ -f config/local.json ] || echo '{}' > config/local.json
 

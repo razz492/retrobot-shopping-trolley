@@ -10,13 +10,15 @@
 <header id="bar">
   <button id="back" data-act="back" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>
   <strong id="brand"></strong>
+  <button id="demo" data-act="demo_walk" hidden></button>
   <span id="place"></span>
   <span id="battery"></span>
 </header>
+<div id="edge" role="alert" hidden></div>
 <main id="main"></main>
 <div id="toast" role="status" hidden></div>
 <div id="offline" hidden><p>Reconnecting to the trolley…</p></div>
-<script src="vendor/jsQR.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="map.js"></script>
 <script src="app.js"></script>
 </body>

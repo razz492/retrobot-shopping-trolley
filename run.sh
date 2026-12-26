@@ -45,6 +45,6 @@ mkdir -p "$PROFILE"
 # A browser crash restarts it; closing it on purpose (Alt+F4) ends the kiosk.
 until "$BROWSER" --kiosk --start-fullscreen --no-first-run --noerrdialogs --disable-session-crashed-bubble \
     --disable-pinch --overscroll-history-navigation=0 --password-store=basic --ozone-platform-hint=auto \
-    --use-fake-ui-for-media-stream --user-data-dir="$PROFILE" "http://localhost:$PORT/"; do
+    --user-data-dir="$PROFILE" "http://localhost:$PORT/"; do
   sleep 2
 done

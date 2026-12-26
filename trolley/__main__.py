@@ -36,7 +36,7 @@ def make_handler(cfg, store, session):
             "brand": cfg["brand"], "currency": cfg["currency"], "sim": cfg["robot"] == "sim",
             "scan_stream_url": cfg["scan_stream_url"],
             "demo_codes": {k: v["name"] for k, v in load_json("shoppers.json").items()}
-            if not cfg["mobile_api"]["url"] else {}}
+            if not cfg["mobile_api"]["poll_url"] else {}}
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, code, body, kind="application/json"):
@@ -55,7 +55,7 @@ def make_handler(cfg, store, session):
                 return self.reply(200, info)
             if path == "/api/events":
                 return self.events()
-            path = {"/": "/index.html", "/phone": "/phone.html"}.get(path, path)
+            path = "/index.html" if path == "/" else path
             f = (UI / path.lstrip("/")).resolve()
             if UI not in f.parents or not f.is_file():
                 return self.reply(404, {"error": "not found"})
@@ -105,6 +105,52 @@ def make_handler(cfg, store, session):
     return Handler
 
 
+def make_phone_handler(session):
+    """Demo stand-in for the mobile app. Phones on the network can reach only this page:
+    it can link a list with the code on the screen, and cannot drive the trolley."""
+    files = {"/": ("phone.html", "text/html"),
+             "/fonts/rubik-latin-wght-normal.woff2": ("fonts/rubik-latin-wght-normal.woff2", "font/woff2")}
+
+    class Handler(BaseHTTPRequestHandler):
+        timeout = 10
+
+        def reply(self, code, body, kind="application/json"):
+            body = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if path == "/lists":
+                return self.reply(200, load_json("shoppers.json"))
+            if path not in files:
+                return self.reply(404, {"error": "not found"})
+            self.reply(200, (UI / files[path][0]).read_bytes(), files[path][1])
+
+        def do_POST(self):
+            if self.path not in ("/hello", "/link") or self.headers.get_content_type() != "application/json":
+                return self.reply(404, {"error": "not found"})
+            try:
+                body = json.loads(self.rfile.read(min(max(int(self.headers.get("Content-Length", 0)), 0), 4096)))
+                if self.path == "/hello":
+                    session.phone_hello(body["token"])
+                else:
+                    session.phone_link(body["token"], load_json("shoppers.json")[body["code"]])
+                self.reply(200, {"ok": True})
+            except ActionError as e:
+                self.reply(400, {"error": str(e)})
+            except (ValueError, KeyError, TypeError, AttributeError):
+                self.reply(400, {"error": "Something went wrong. Please try again."})
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -126,6 +172,13 @@ def main():
     stop = threading.Event()
     threading.Thread(target=run_loop, args=(session, stop), daemon=True).start()
     server = Server((cfg["host"], cfg["port"]), make_handler(cfg, store, session))
+
+    if not cfg["mobile_api"]["poll_url"]:
+        try:
+            phone = Server(("0.0.0.0", cfg["phone_demo"]["port"]), make_phone_handler(session))
+            threading.Thread(target=phone.serve_forever, daemon=True).start()
+        except OSError as e:
+            log.warning("demo phone page is off: %s", e)
 
     def quit_(*_):
         stop.set()

@@ -1,5 +1,5 @@
 {
-  "_help": "Demo stand-in for the mobile app. Used only while mobile_api.url is empty.",
+  "_help": "Demo stand-in for the mobile app. Used only while mobile_api.poll_url is empty.",
   "AINA-2041": {"name": "Aina", "items": [{"name": "Fresh milk", "qty": 2}, {"name": "Eggs (10)", "qty": 1}, {"name": "Bananas", "qty": 1}, {"name": "Jasmine rice 5 kg", "qty": 1}, {"name": "Dish soap", "qty": 1}]},
   "WEI-3377": {"name": "Wei", "items": [{"name": "Chicken breast", "qty": 1}, {"name": "Frozen dumplings", "qty": 2}, {"name": "Potato chips", "qty": 3}, {"name": "Orange juice", "qty": 1}, {"name": "Shampoo", "qty": 1}, {"name": "White bread", "qty": 1}]}
 }

@@ -1,6 +1,9 @@
 {
-  "_help": "Floor plan in metres. x goes right, y goes DOWN, (0,0) is the top-left corner. 'zone' = floor area used to sense the section, 'stop' = where the trolley parks for that section. Rects are [x, y, width, height]. Every point of a stop must be free floor.",
-  "width": 36, "height": 20,
+  "_help": "Floor plan in metres. x goes right, y goes DOWN, (0,0) is the top-left corner. 'zone' = floor area used to sense the section, 'stop' = where the trolley parks for that section. Rects are [x, y, width, height]. Every point of a stop must be free floor. 'inside' = the building. 'restricted' = no-go areas: the wheels lock there, and the screen warns 'warn_distance' metres before.",
+  "width": 36, "height": 30,
+  "inside": [0, 0, 36, 20],
+  "restricted": [{"name": "parking lot", "zone": [0, 24, 36, 6]}],
+  "warn_distance": 3,
   "nest": [2, 18],
   "checkout": [14, 16.5],
   "sections": [
@@ -22,6 +25,7 @@
     [8.5, 4.5, 1.4, 9], [12.5, 4.5, 1.4, 9], [16.5, 4.5, 1.4, 9],
     [20.5, 4.5, 1.4, 9], [24.5, 4.5, 1.4, 9], [28.5, 4.5, 1.4, 9],
     [34.6, 4.5, 1.4, 9],
-    [12, 16, 1, 2.4], [15, 16, 1, 2.4], [18, 16, 1, 2.4], [21, 16, 1, 2.4], [24, 16, 1, 2.4]
+    [12, 16, 1, 2.4], [15, 16, 1, 2.4], [18, 16, 1, 2.4], [21, 16, 1, 2.4], [24, 16, 1, 2.4],
+    [0, 19.8, 14, 0.4], [21, 19.8, 15, 0.4]
   ]
 }

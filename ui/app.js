@@ -3,10 +3,11 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const main = $("#main");
 let info, S = null, T = null, products = {}, sections = {};
-let screenEl = null, map = null, stream = null;
+let screenEl = null, map = null;
 
 /* ---------- drawings ---------- */
-const trolley = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">
+// Handle on the left; flip = -1 puts it on the right, for driving in reverse.
+const trolley = (x, y, s, flip = 1) => `<g transform="translate(${x} ${y}) scale(${s * flip} ${s})">
   <path d="M-96-40h-34" stroke="#ffd84d" stroke-width="16" stroke-linecap="round"/>
   <path d="M-96-44L-70 92" stroke="#dfe9e7" stroke-width="12" stroke-linecap="round"/>
   <path d="M-90-20H120L96 72H-72z" fill="#fff"/><path d="M60-20h60L96 72H50z" fill="#d6e4e1"/>
@@ -14,36 +15,124 @@ const trolley = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})">
   <rect x="-84" y="88" width="186" height="46" rx="20" fill="#ff7f50"/><path d="M50 88h32a20 20 0 0 1 20 20v6a20 20 0 0 1-20 20H38c14-10 18-30 12-46z" fill="#e0602f"/>
   <circle cx="-44" cy="140" r="20" fill="#0d2b2d"/><circle cx="62" cy="140" r="20" fill="#0d2b2d"/><circle cx="-44" cy="140" r="7" fill="#9db8b4"/><circle cx="62" cy="140" r="7" fill="#9db8b4"/>
   <rect x="-118" y="-128" width="104" height="72" rx="16" fill="#0d2b2d"/><path d="M-66-56v18" stroke="#0d2b2d" stroke-width="12"/>
-  <path d="M-92-94v10M-42-94v10" stroke="#ffd84d" stroke-width="10" stroke-linecap="round"/><path d="M-78-74c6 6 18 6 24 0" stroke="#ffd84d" stroke-width="5" stroke-linecap="round" fill="none"/></g>`;
+  <g class="eyes"><path d="M-92-94v10M-42-94v10" stroke="#ffd84d" stroke-width="10" stroke-linecap="round"/></g><path d="M-78-74c6 6 18 6 24 0" stroke="#ffd84d" stroke-width="5" stroke-linecap="round" fill="none"/></g>`;
+// Side view, facing right, in the trolley's own units (feet at y = 160, hands reach x = -118).
+const profile = (c, dark, arms) => `<g stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <path d="M-222 26L-248 92L-282 146" stroke="#5a83b8" stroke-width="27"/><path d="M-284 150h26" stroke="#fff" stroke-width="17"/>
+  ${arms ? `<path d="M-206-76L-168-40L-112-42" stroke="${dark}" stroke-width="19"/>` : `<path d="M-212-74L-184-22L-160 14" stroke="${dark}" stroke-width="19"/>`}
+  <path d="M-218 26L-190 88L-196 148" stroke="#6f9bd1" stroke-width="29"/><path d="M-196 150h28" stroke="#fff" stroke-width="17"/></g>
+  <path d="M-240-70c0-34 54-38 60-2 4 30 0 66-4 104h-70c-4-34 6-66 14-102z" fill="${c}"/>
+  <path d="M-218-104h22v-18h-22z" fill="#8f5733"/><path d="M-236-146a31 31 0 0 1 62-2l9 11-9 5c-2 18-14 27-30 27-18 0-32-14-32-41z" fill="#a8683f"/>
+  <path d="M-240-134c-10-54 58-66 70-22-14 4-28 4-38 0 0 10-2 18-8 22l-6 14c-10 0-16-6-18-14z" fill="#25160e"/><circle cx="-184" cy="-143" r="4" fill="#25160e"/><path d="M-187-129c1 6 7 8 12 5" stroke="#5c2c18" stroke-width="3" stroke-linecap="round" fill="none"/>`;
+// Hands are drawn after the trolley so they close over the handle.
+const pushing = (x, y, s, c = "#cf1f35", dark = "#9e1426", load = "") => `<g transform="translate(${x} ${y}) scale(${s})">${profile(c, dark, true)}${load}${trolley(0, 0, 1)}
+  <path d="M-216-72L-180-30L-130-40" stroke="${c}" stroke-width="21" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="-106" cy="-42" r="11" fill="#8f5733"/><circle cx="-124" cy="-41" r="12.5" fill="#a8683f"/></g>`;
+const walking = (x, y, s, c = "#ff7f50", dark = "#d85f32") => `<g transform="translate(${x} ${y}) scale(${s})">${profile(c, dark, false)}<path d="M-216-72L-240-20L-226 20" stroke="${dark}" stroke-width="21" stroke-linecap="round" stroke-linejoin="round" fill="none"/><circle cx="-225" cy="24" r="11" fill="#a8683f"/></g>`;
 const goods = `<ellipse cx="-30" cy="-34" rx="22" ry="26" fill="#d7263d"/><rect x="-4" y="-84" width="40" height="70" rx="4" fill="#5aa9f5"/><rect x="-4" y="-84" width="40" height="16" fill="#fff"/><path d="M44-20c-4-50 10-76 26-90 12 22 16 60 8 90z" fill="#6fb04a"/><circle cx="92" cy="-34" r="20" fill="#ff9a1f"/>`;
 const person = (x, y, s, c = "#ff7f50") => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-22 60l-8 100M20 60l10 100" stroke="#6f9bd1" stroke-width="28" stroke-linecap="round"/><path d="M-36-30c0-30 72-30 72 0l6 100h-84z" fill="${c}"/><path d="M36-24l26 60M-36-24l-24 62" stroke="${c}" stroke-width="20" stroke-linecap="round"/><circle cy="-84" r="32" fill="#a8683f"/><path d="M-34-84c-4-52 72-52 68 0-14-22-48-26-68 0z" fill="#25160e"/></g>`;
 const svg = (box, body, cls = "") => `<svg viewBox="${box}" class="${cls}" aria-hidden="true">${body}</svg>`;
 
+const SHELF = ["#d7263d", "#ffb01f", "#6fb04a", "#5aa9f5", "#fff", "#f0609e", "#ff7f50"];
 function welcomeScene() {
-  const cols = ["#d7263d", "#ffb01f", "#6fb04a", "#5aa9f5", "#fff", "#f0609e", "#ff7f50"];
-  let s = '<rect width="820" height="740" fill="#0c6166"/>';
+  let s = '<rect width="820" height="740" fill="#0c6166"/>', goodsOnShelf = "";
   for (let r = 0; r < 4; r++) {
     const y = 40 + r * 132;
-    for (let i = 0; i < 13; i++) {
-      const w = 48, h = 58 + ((i * 7 + r * 5) % 4) * 11, x = 14 + i * 63, c = cols[(i * 3 + r * 2) % 7];
-      s += (i + r) % 3 ? `<rect x="${x}" y="${y + 100 - h}" width="${w}" height="${h}" rx="6" fill="${c}"/><rect x="${x}" y="${y + 100 - h * .6}" width="${w}" height="${h * .28}" fill="#0d2b2d" opacity=".18"/>`
-        : `<circle cx="${x + 24}" cy="${y + 76}" r="24" fill="${c}"/>`;
-    }
     s += `<rect y="${y + 100}" width="820" height="16" fill="#07484c"/>`;
+    for (let i = 0; i < 13; i++) {
+      const h = 58 + ((i * 7 + r * 5) % 4) * 11, x = 14 + i * 63, c = SHELF[(i * 3 + r * 2) % 7];
+      goodsOnShelf += `<g class="good" data-good>` + ((i + r) % 3 ? `<rect x="${x}" y="${y + 100 - h}" width="48" height="${h}" rx="6" fill="${c}"/><rect x="${x}" y="${y + 100 - h * .6}" width="48" height="${h * .28}" fill="#0d2b2d" opacity=".18"/>`
+        : `<circle cx="${x + 24}" cy="${y + 76}" r="24" fill="${c}"/>`) + `<rect x="${x - 7}" y="${y}" width="62" height="102" fill="#fff" opacity="0"/></g>`;
+    }
   }
-  s += '<path d="M0 560h820v180H0z" fill="#ffd84d"/><path d="M0 560h820v20H0z" fill="#e0b52a"/><ellipse cx="420" cy="690" rx="270" ry="24" fill="#d1a522"/>';
-  return `<svg class="scene" viewBox="0 0 820 740" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${s}<g transform="translate(430 412) scale(1.75)">${goods}</g>${trolley(430, 412, 1.75)}</svg>`;
+  s += goodsOnShelf + '<path d="M0 560h820v180H0z" fill="#ffd84d"/><path d="M0 560h820v20H0z" fill="#e0b52a"/>';
+  return `<svg class="scene" viewBox="0 0 820 740" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${s}
+    <g class="drive"><ellipse cx="420" cy="690" rx="270" ry="24" fill="#d1a522"/><g class="hero" data-pet><g class="loot"></g>${trolley(430, 412, 1.75)}</g>
+    <g class="bubble"><path d="M300 150l22 44 26-44z" fill="#fff"/><rect x="112" y="72" width="420" height="84" rx="26" fill="#fff"/><text x="322" y="116"></text></g></g><g class="sparks"></g></svg>`;
 }
+
+/* ---------- welcome: the trolley looks at you, collects what you tap and chats ---------- */
+const HELLO = ["Hello there!", "Selamat datang!", "Tap a snack, I'll catch it", "Hai! Ready to shop?", "Give me a pat!", "Need a hand today?"];
+const YUM = ["Got it!", "Nice catch, me!", "Ooh, tasty", "Sedap!", "One more?", "In you go!"];
+const TICKLE = ["Hehe, that tickles!", "Beep boop!", "High five!", "You're fun!"];
+const greeter = {
+  start(root) {
+    this.root = root; this.n = 0; this.busy = 0; this.lastTouch = 0; this.said = {};
+    const stage = $(".stage", root);
+    root.addEventListener("pointermove", (e) => this.look(e.clientX, e.clientY));
+    root.addEventListener("pointerdown", (e) => {
+      this.lastTouch = Date.now(); this.look(e.clientX, e.clientY);
+      const good = e.target.closest("[data-good]");
+      if (good) this.toss(good); else if (e.target.closest("[data-pet]")) this.pet();
+    });
+    setTimeout(() => this.say(HELLO, stage), 1300);
+    const idle = setInterval(() => {
+      if (!root.isConnected) return clearInterval(idle);
+      if (Date.now() - this.lastTouch < 6000) return;
+      this.turn = !this.turn;
+      if (this.turn) { this.say(HELLO); this.look(innerWidth * Math.random(), innerHeight * Math.random()); }
+      else { const all = [...root.querySelectorAll(".good:not(.gone)")].filter((g, i) => i < 13); if (all.length) this.toss(all[Math.floor(Math.random() * all.length)]); }
+    }, 3500);
+  },
+  say(lines) {
+    if (!this.root.isConnected) return;
+    const i = this.said[lines[0]] = ((this.said[lines[0]] ?? -1) + 1) % lines.length;
+    $(".bubble text", this.root).textContent = lines[i];
+    $(".bubble", this.root).animate([{ transform: "scale(.6)", opacity: 0 }, { transform: "scale(1.06)", opacity: 1, offset: .6 }, { transform: "scale(1)", opacity: 1 }], { duration: 350, easing: "ease-out" });
+  },
+  look(x, y) {
+    const eyes = $(".hero .eyes", this.root), b = eyes.getBoundingClientRect();
+    const dx = x - b.x - b.width / 2, dy = y - b.y - b.height / 2, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 200);
+    eyes.style.translate = `${(dx / d * 11 * k).toFixed(1)}px ${(dy / d * 8 * k).toFixed(1)}px`;
+  },
+  hop(frames, duration = 500) { $(".hero", this.root).animate(frames, { duration, easing: "ease-in-out" }); },
+  sparks(x, y, n = 9) {
+    const layer = $(".sparks", this.root);
+    for (let i = 0; i < n; i++) {
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path"), a = Math.PI * 2 * i / n, r = 90 + 50 * Math.random();
+      p.setAttribute("d", i % 2 ? "M0 10C-16-2-10-12-4-11-1-10 0-7 0-6 0-7 1-10 4-11 10-12 16-2 0 10z" : "M0-13l4 9 9 1-7 6 3 10-9-5-9 5 3-10-7-6 9-1z");
+      p.setAttribute("fill", ["#ff7f50", "#ffd84d", "#fff", "#f0609e"][i % 4]); layer.append(p);
+      p.animate([{ transform: `translate(${x}px,${y}px) scale(.4)`, opacity: 1 }, { transform: `translate(${x + Math.cos(a) * r}px,${y + Math.sin(a) * r - 40}px) scale(1.8)`, opacity: 0 }], { duration: 900, easing: "ease-out" }).onfinish = () => p.remove();
+    }
+  },
+  pet() { this.say(TICKLE); this.sparks(314, 250, 11); this.hop([0, -5, 5, -4, 4, 0].map((r) => ({ transform: `rotate(${r}deg)` })), 650); },
+  toss(good) {
+    if (good.classList.contains("gone") || this.n + this.busy >= 7) return;
+    this.busy++;
+    const b = good.getBBox(), cx = b.x + b.width / 2, cy = b.y + 71, slot = this.n + this.busy - 1;
+    const [tx, ty] = [[440, 352], [498, 350], [556, 352], [608, 354], [470, 300], [530, 296], [584, 304]][slot];
+    const fly = good.cloneNode(true), dx = tx - cx, dy = ty - cy;
+    fly.removeAttribute("data-good"); fly.setAttribute("class", "caught"); good.classList.add("gone");
+    $(".loot", this.root).append(fly);
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const spin = dx > 0 ? 360 : -360;
+    fly.animate([{ transform: "translate(0,0) rotate(0deg)" }, { transform: `translate(${dx * .5}px,${Math.min(0, dy) - 90}px) rotate(${spin / 2}deg)`, easing: "ease-in", offset: .5 }, { transform: `translate(${dx}px,${dy}px) rotate(${spin}deg)` }],
+      { duration: still ? 1 : 850, easing: "ease-out", fill: "forwards" }).onfinish = () => {
+      this.busy--; this.n++;
+      this.hop([{ transform: "scale(1,1)" }, { transform: "scale(1.04,.95)" }, { transform: "scale(.98,1.03)" }, { transform: "scale(1,1)" }], 380);
+      if (this.n < 7) return this.say(YUM);
+      this.say(["I'm full! Let's go shopping", "Wow, a full basket!"]); this.sparks(500, 330, 16);
+      setTimeout(() => {
+        const loot = $(".loot", this.root);
+        loot.animate([{ opacity: 1 }, { opacity: 0 }], 500).onfinish = () => {
+          loot.replaceChildren(); this.n = 0;
+          this.root.querySelectorAll(".gone").forEach((g) => g.classList.remove("gone"));
+        };
+      }, 5000);
+    };
+  },
+};
+const MINI_QR = '<g fill="#0d2b2d"><path d="M0 0h42v42H0zM78 0h42v42H78zM0 78h42v42H0z"/><path d="M52 0h14v28H52zM52 40h28v14H52zM92 52h28v14H92zM52 78h14v42H52zM78 84h20v16H78zM106 78h14v42h-14z"/></g><g fill="#fff"><path d="M10 10h22v22H10zM88 10h22v22H88zM10 88h22v22H10z"/></g>';
+const LOCK = '<svg viewBox="0 0 100 110" aria-hidden="true"><path class="bow" d="M26 54V34a24 24 0 0 1 48 0v20" fill="none" stroke="#fff" stroke-width="12"/><rect x="10" y="48" width="80" height="58" rx="14" fill="#ffd84d"/><circle cx="50" cy="72" r="9" fill="#0d2b2d"/><path d="M50 74v16" stroke="#0d2b2d" stroke-width="8" stroke-linecap="round"/></svg>';
 const ART = {
-  manual: svg("0 0 480 300", person(120, 130, .85, "#cf1f35") + '<path d="M150 116l60 0" stroke="#cf1f35" stroke-width="17" stroke-linecap="round"/>' + trolley(320, 150, .95)),
-  auto: svg("0 0 480 300", '<g fill="none" stroke="#ffd84d" stroke-width="10" stroke-linecap="round"><path d="M360 60c40 30 40 90 0 120M390 30c64 50 64 130 0 180"/></g>' + trolley(210, 150, .95)),
+  manual: svg("0 0 480 300", pushing(306, 152, .8)),
+  auto: svg("0 0 480 300", '<g fill="none" stroke="#ffd84d" stroke-width="10" stroke-linecap="round"><path d="M360 60c40 30 40 90 0 120M390 30c64 50 64 130 0 180"/></g>' + trolley(210, 150, .88)),
   guide: svg("0 0 480 300", '<path d="M40 260H190V150H330V80" fill="none" stroke="#3a49f0" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path d="M370 122c-16-26-44-44-44-76a44 44 0 0 1 88 0c0 32-28 50-44 76z" fill="#cf1f35" transform="translate(-40 -20)"/><circle cx="330" cy="26" r="15" fill="#fff"/>' + trolley(150, 190, .62)),
-  follow: svg("0 0 480 300", person(370, 130, .85) + trolley(140, 160, .85) + '<path d="M252 130h46M252 160h46" stroke="#ffd84d" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 20"/>'),
+  follow: svg("0 0 480 300", walking(562, 160, .8) + trolley(124, 160, .8, -1) + '<path d="M248 128h56M248 160h56" stroke="#ffd84d" stroke-width="10" stroke-linecap="round" stroke-dasharray="2 20"/>'),
   fresh: svg("0 0 480 300", '<rect x="130" y="10" width="220" height="280" rx="18" fill="#fff"/><g stroke="#07484c" stroke-width="12" stroke-linecap="round"><path d="M210 70h100M210 125h80M210 180h100"/></g><g fill="none" stroke="#cf1f35" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M160 70l10 10 18-22M160 125l10 10 18-22"/></g><circle cx="172" cy="180" r="10" fill="#cfdedb"/><g transform="rotate(38 330 230)"><rect x="318" y="140" width="26" height="110" fill="#3a49f0"/><path d="M318 250h26l-13 30z" fill="#25160e"/></g>'),
-  known: svg("0 0 480 300", '<rect x="160" y="4" width="160" height="292" rx="24" fill="#0d2b2d"/><rect x="172" y="24" width="136" height="246" rx="8" fill="#fff"/><g fill="#0d2b2d"><path d="M188 60h36v36h-36zM256 60h36v36h-36zM188 128h36v36h-36z"/><path d="M234 60h12v24h-12zM234 100h24v12h-24zM264 108h28v12h-28zM234 128h12v36h-12zM256 134h16v14h-16zM278 128h14v36h-14z"/></g><g fill="#fff"><path d="M197 69h18v18h-18zM265 69h18v18h-18zM197 137h18v18h-18z"/></g><rect x="188" y="192" width="104" height="16" rx="8" fill="#ffd84d"/><rect x="188" y="222" width="70" height="16" rx="8" fill="#cfdedb"/>'),
-  push: svg("0 0 520 420", '<path d="M0 372h520" stroke="#cfdedb" stroke-width="8"/>' + person(130, 200, 1.05, "#cf1f35") + '<path d="M166 178l66 6" stroke="#cf1f35" stroke-width="21" stroke-linecap="round"/><g transform="translate(360 212) scale(1.05)">' + goods + "</g>" + trolley(360, 212, 1.05)),
+  known: svg("0 0 480 300", '<rect x="40" y="20" width="216" height="216" rx="26" fill="#0d2b2d"/><path d="M148 236v44M96 286h104" stroke="#0d2b2d" stroke-width="16" stroke-linecap="round"/><rect x="62" y="42" width="172" height="172" rx="10" fill="#fff"/><g transform="translate(88 68)">QR</g><path d="M256 60L338 128V160L256 200z" fill="#ffd84d" opacity=".35"/><rect x="330" y="50" width="112" height="212" rx="20" fill="#fff"/><rect x="340" y="68" width="92" height="174" rx="6" fill="#ff7f50"/><path d="M356 104V88h16M416 104V88h-16M356 158v16h16M416 158v16h-16" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M372 132l11 11 20-24" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>'.replace("QR", MINI_QR)),
+  push: svg("0 0 520 420", '<path d="M0 372h520" stroke="#cfdedb" stroke-width="8"/>' + pushing(352, 212, 1, undefined, undefined, goods)),
   basket: svg("0 0 520 420", '<path d="M0 372h520" stroke="#cfdedb" stroke-width="8"/>' + trolley(180, 212, 1.05) + '<path d="M356 210h116l12 160H344z" fill="#ffd84d"/><path d="M384 230v-30c0-40 60-40 60 0v30" fill="none" stroke="#07484c" stroke-width="9"/><path d="M200 120c40-70 130-70 170 20" fill="none" stroke="#3a49f0" stroke-width="12" stroke-linecap="round" stroke-dasharray="2 24"/><path d="M350 128l22 18 10-28" fill="none" stroke="#3a49f0" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>'),
-  happy: svg("0 0 520 420", '<path d="M0 372h520" stroke="#cfdedb" stroke-width="8"/><g transform="translate(270 212) scale(1.05)">' + goods + "</g>" + trolley(270, 212, 1.05)),
+  happy: svg("0 30 520 350", '<path d="M0 372h520" stroke="#cfdedb" stroke-width="8"/><g transform="translate(270 212) scale(1.05)">' + goods + "</g>" + trolley(270, 212, 1.05)),
 };
 const ARROW = {
   left: '<path d="M18 21V12a3 3 0 0 0-3-3H5M10 4L5 9l5 5"/>', right: '<path d="M6 21V12a3 3 0 0 1 3-3h10M14 4l5 5-5 5"/>',
@@ -72,11 +161,17 @@ function apply(state) {
   const screen = S.screen;
   if (!prev || prev.screen !== screen) mount(screen);
   if (S.notice && (!prev || prev.notice !== S.notice)) toast(S.notice);
+  const warn = S.edge && ["manual", "following"].includes(screen);
+  if (warn && $("#edge").hidden) chime([660, 880]);
+  $("#edge").hidden = !warn;
+  $("#edge").innerHTML = warn ? `${SIGN}<p><b>Please turn back.</b> I can't go into the ${esc(S.edge)}. My wheels will lock there.</p>` : "";
+  $("#demo").hidden = !info.sim || !(info.map.restricted || []).length || !["manual", "following"].includes(screen);
+  $("#demo").textContent = S.demo === "out" ? "Demo: turn back" : `Demo: walk to the ${info.map.restricted?.[0]?.name}`;
   SCREENS[screen].update?.();
   if (T) onTick(T);
 }
 function mount(screen) {
-  stopCamera(); map = null; ad.stop();
+  promo.hide(); map = null; ad.stop();
   $("#bar").hidden = screen === "welcome";
   $("#back").hidden = !["mode", "auto", "shopper", "list", "qr", "scan"].includes(screen);
   main.innerHTML = SCREENS[screen].html();
@@ -92,6 +187,20 @@ function onTick(t) {
   SCREENS[S.screen].tick?.(t);
 }
 
+/* ---------- warning sounds ---------- */
+const SIGN = '<svg viewBox="0 0 24 24"><path d="M12 2.5L23 21.5H1z" fill="#0d2b2d" stroke="#0d2b2d" stroke-width="2" stroke-linejoin="round"/><path d="M12 9v6M12 18v.4" stroke="#ffd84d" stroke-width="2.6" stroke-linecap="round"/></svg>';
+let audio;
+function chime(notes) {
+  try {
+    audio ||= new AudioContext();
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .22;
+      o.frequency.value = f; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .2);
+      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .22);
+    });
+  } catch (e) { console.warn("sound", e); }
+}
+
 /* ---------- ads for the section the trolley is in ---------- */
 const ad = {
   el: null, sec: null, i: 0, timer: null,
@@ -105,42 +214,35 @@ const ad = {
   show() {
     const list = info.ads[this.sec] || [];
     if (!list.length) return;
+    if (list.length > 1 && list[this.i % list.length] === promo.now) this.i++;   // not the same ad twice
     const a = list[this.i % list.length], el = this.el;
     if (list.length === 1 && this.i > 0) return;
-    el.style.background = a.bg; el.style.color = a.ink;
-    el.innerHTML = `<small>${esc(sections[this.sec].name)} offer (demo ad)</small><h2>${esc(a.title)}</h2><p>${esc(a.text)}</p><img src="ads/${esc(a.image)}" alt=""><b>${esc(a.price)}</b>`;
+    this.now = a;
+    el.style.backgroundColor = a.bg; el.style.color = a.ink; el.dataset.look = a.look || "plain";
+    el.innerHTML = `<small>${esc(a.brand)} (demo ad)</small><h2>${esc(a.title)}</h2><p>${esc(a.text)}</p><img src="ads/${esc(a.image)}" alt=""><div class="price"><b>${esc(a.price)}</b>${a.was ? `<s>${esc(a.was)}</s>` : ""}</div>`;
     el.classList.remove("in"); void el.offsetWidth; el.classList.add("in");
   },
 };
 
-/* ---------- QR camera ---------- */
-function stopCamera() { stream?.getTracks().forEach((t) => t.stop()); stream = null; }
-async function startCamera(video) {
-  let mine;
-  try {
-    mine = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
-  } catch (e) {
-    console.warn("camera", e);
-    const m = $("#cam-msg"); if (m) m.textContent = "The camera isn't available. Please go back and make a new list.";
-    return;
-  }
-  if (!video.isConnected) { mine.getTracks().forEach((t) => t.stop()); return; }
-  stream = mine; video.srcObject = mine; await video.play().catch(() => {});
-  const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { willReadFrequently: true });
-  let last = "", lastAt = 0;
-  const look = async () => {
-    if (!video.isConnected) return;
-    if (video.videoWidth) {
-      const k = Math.min(1, 800 / video.videoWidth);
-      canvas.width = video.videoWidth * k; canvas.height = video.videoHeight * k;
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const hit = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height, { inversionAttempts: "attemptBoth" });
-      if (hit?.data && (hit.data !== last || Date.now() - lastAt > 5000)) { last = hit.data; lastAt = Date.now(); await act("qr", { code: hit.data }); }
-    }
-    setTimeout(look, 200);
-  };
-  look();
-}
+/* ---------- big promo that pops out when the trolley stops during a guide ---------- */
+const promo = {
+  turn: {}, timer: null,
+  show(sec) {
+    this.hide();
+    const list = (info.ads[sec] || []).filter((a) => a.big), box = $(".map");
+    if (!list.length || !box) return;
+    const i = this.turn[sec] = ((this.turn[sec] ?? -1) + 1) % list.length, a = list[i];
+    const bits = Array.from({ length: 18 }, (_, n) => `<i style="left:${(n * 53) % 100}%;background:${["#ffd84d", "#ff7f50", "#5aa9f5", "#fff", "#f0609e"][n % 5]};animation-delay:${(n % 6) * .09}s"></i>`).join("");
+    box.insertAdjacentHTML("beforeend", `<div class="promo" data-look="rays" style="background-color:${esc(a.bg)};color:${esc(a.ink)}"><div class="bits">${bits}</div>
+      <div class="say"><small>${esc(a.brand)}, here in ${esc(sections[sec].name)} (demo ad)</small><h1>${esc(a.title)}</h1><p>${esc(a.text)}</p><div class="price"><b>${esc(a.price)}</b><s>${esc(a.was)}</s></div></div>
+      <div class="pack"><img src="ads/${esc(a.image)}" alt=""><strong>${esc(a.badge)}<span>off</span></strong></div>
+      <button data-promo aria-label="Close offer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="left"></div></div>`);
+    this.now = a;
+    if (ad.now === a) ad.show();
+    this.timer = setTimeout(() => this.hide(), 12000);
+  },
+  hide() { clearTimeout(this.timer); this.now = null; $(".promo")?.remove(); },
+};
 
 /* ---------- list builder ---------- */
 const money = (n) => `${info.currency} ${n.toFixed(2)}`;
@@ -174,16 +276,44 @@ const message = (art, title, body) => `<section class="message"><div><h1>${title
 const stopName = (leg) => leg.checkout ? "Checkout" : sections[leg.section].name;
 
 const SCREENS = {
-  welcome: { html: () => `<button class="welcome" data-act="start"><div><h1>Hello! Shall we shop?</h1><p>I can carry, follow you or lead the way.</p><span class="btn">Start</span></div>${welcomeScene()}</button>`,
-    mount() { find.text = find.section = ""; } },
+  welcome: {
+    html: () => `<section class="welcome"><div><h1>Hello! Shall we shop?</h1><p>I can carry, follow you or lead the way.</p><button class="btn" data-act="start">Start</button></div><div class="stage">${welcomeScene()}</div></section>`,
+    mount() { find.text = find.section = ""; greeter.start(screenEl); },
+  },
 
   mode: { html: () => choice("How do you want to use me?",
     ["manual", "manual", "Manual", "Push me like a normal trolley"], ["auto", "auto", "Autonomous", "I drive myself, hands free"]) },
 
-  manual: { html: () => message(ART.push, "I'm all yours", `<p>Push me like a normal trolley. My motors are off, so you are in control.</p><button class="btn" data-act="stop">I've finished</button>`) },
+  manual: {
+    html: () => message(ART.push, "I'm all yours", `<p>Push me like a normal trolley. My motors are off, so you are in control.</p><button class="btn" data-act="stop">I've finished</button>`),
+    update() {                       // near a no-go area the picture turns into a live map
+      if (map || !(S.edge || S.demo)) return;
+      const art = $(".art"); art.innerHTML = ""; art.className = "art map";
+      map = new StoreMap(art, info.map); map.overview = map.whole = true; map.setPose(T?.pose);
+    },
+  },
+
+  restricted: {
+    html: () => `<section class="ending nogo"><section class="message"><div><div class="padlock">${LOCK}</div><h1>I can't go into the ${esc(S.place)}</h1><p>My wheels are locked, so please don't push. Take all your items and I'll drive home by myself.</p></div>
+      <div class="art map"></div></section><div class="foot"><button class="btn huge" data-act="empty">I've taken everything</button></div></section>`,
+    mount() { map = new StoreMap($(".map"), info.map); map.overview = map.whole = true; chime([440, 330, 440, 330]); },
+  },
+
+  locating: {
+    html: () => `<section class="routing locating"><div><h1></h1><p></p><div class="act"></div></div><div class="map"></div></section>`,
+    mount() { map = new StoreMap($(".map"), info.map); map.overview = true; },
+    update() {
+      const [h, p] = { locating: ["Finding where I am", "Please stand back. I'm looking around before I drive."], found: ["Found it!", "This is my way home."],
+        lost: ["I don't know where I am", "I'll stay here to be safe. Please call a staff member, or try again."] }[S.phase];
+      $("h1", screenEl).textContent = h; $("p", screenEl).textContent = p;
+      $(".act").innerHTML = S.phase === "lost" ? '<button class="btn" data-act="empty">Try again</button>' : "";
+      $(".map").classList.toggle("pinging", S.phase === "locating");
+      if (S.legs.length) map.setRoute(S.legs, 0);
+    },
+  },
 
   auto: { html: () => choice("Who leads?",
-    ["guide", "guide", "Guide me", "Give me your list and I'll take you to each item"], ["follow", "follow", "Follow me", "Walk anywhere and I'll stay behind you"]) },
+    ["guide", "guide", "Guide me", "Give me your list and I'll take you to each item"], ["follow", "follow", "Follow me", "Walk anywhere and I'll stay right behind you"]) },
 
   scan: {
     html: () => `<section class="message scan"><div id="scan-text"></div><div class="finder">${info.scan_stream_url ? `<img src="${esc(info.scan_stream_url)}" alt="">` : ""}
@@ -192,34 +322,49 @@ const SCREENS = {
       const failed = S.target === "timeout";
       $(".beam").style.display = failed ? "none" : "";
       $("#scan-text").innerHTML = failed
-        ? `<h1>I couldn't see you clearly</h1><p>Stand on your own, 1 to 2 metres in front of me, then try again.</p><button class="btn" data-act="rescan">Scan again</button>`
-        : `<h1>Stand still, please</h1><p>I'm learning what you look like. Stand 1 to 2 metres in front of me, alone. I follow one person only.</p><div class="meter"><i></i></div>`;
+        ? `<h1>I couldn't see you clearly</h1><p>Stand on your own, 1 to 2 metres behind my handle, then try again.</p><button class="btn" data-act="rescan">Scan again</button>`
+        : `<h1>Stand still, please</h1><p>I'm learning what you look like. Stand 1 to 2 metres behind my handle, alone. I follow one person only.</p><div class="meter"><i></i></div>`;
     },
     tick(t) { const m = $(".meter i"); if (m) m.style.width = t.progress * 100 + "%"; },
   },
 
   following: {
-    html: () => `<section class="following"><div class="live"><h1></h1><p></p>${svg("0 0 620 380", '<path d="M0 352h620" stroke="#ffd84d" stroke-width="10"/><g class="walk">' + person(470, 170, 1.05) + "</g>" + '<path d="M300 190h70M300 230h70" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-dasharray="2 24"/><g transform="translate(180 190) scale(1.05)">' + goods + "</g>" + trolley(180, 190, 1.05))}</div>
+    html: () => `<section class="following"><div class="live"><h1></h1><p></p>${svg("0 0 620 380", '<path class="road" d="M-80 366h780" stroke="#ffd84d" stroke-width="10" stroke-dasharray="50 30"/><g class="walk">' + walking(712, 196, 1) + '</g><path class="link" d="M318 160h78M318 200h78" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 25"/><g class="roll"><g transform="translate(150 196) scale(-1 1)">' + goods + "</g>" + trolley(150, 196, 1, -1) + "</g>")}</div>
       <aside class="ad"></aside><div class="foot"></div></section>`,
     mount() { ad.start($(".ad")); },
     update() {
       const lost = S.target === "lost";
       screenEl.classList.toggle("lost", lost);
       $("h1", screenEl).textContent = lost ? "I lost you" : "Following you";
-      $(".live p").textContent = lost ? "I've stopped. Come back in front of me and scan again." : "Walk at a normal pace. I follow only you.";
+      $(".live p").textContent = lost ? "I've stopped. Come back to my handle and scan again." : "Walk at a normal pace. I follow only you.";
       $(".foot").innerHTML = (lost ? '<button class="btn" data-act="rescan">Scan me again</button>' : "") + `<button class="btn stop" data-act="stop">${lost ? "Finish" : "Stop following"}</button>`;
     },
     tick(t) { if (S.target === "locked" && t.distance != null) $(".live p").textContent = `Walk at a normal pace. I'm ${t.distance.toFixed(1)} m behind you.`; },
   },
 
   shopper: { html: () => choice("Do you have a list in our app?",
-    ["new_user", "fresh", "I'm new here", "Make a list on this screen"], ["existing_user", "known", "I use the app", "Scan your QR code to get your list"]) },
+    ["new_user", "fresh", "I'm new here", "Make a list on this screen"], ["existing_user", "known", "I use the app", "Scan my QR code with your phone"]) },
 
   qr: {
-    html: () => `<section class="message scan"><div><h1>Show me your QR code</h1><p id="cam-msg">Open your shopping list in the app and hold the code in front of my camera.</p>
-      ${Object.keys(info.demo_codes).length ? `<div class="demo"><span>Demo lists:</span>${Object.entries(info.demo_codes).map(([c, n]) => `<button data-code="${esc(c)}">${esc(n)}</button>`).join("")}</div>` : ""}</div>
-      <div class="finder"><video muted playsinline></video>${svg("0 0 520 460", '<path d="M130 130V90h40M390 130V90h-40M130 330v40h40M390 330v40h-40" fill="none" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>')}</div></section>`,
-    mount() { startCamera($("video")); },
+    html: () => `<section class="link-phone"><div><h1>Scan me with your phone</h1>
+      <ol><li><b>1</b>Open our app on your phone</li><li><b>2</b>Tap <strong>Link a trolley</strong></li><li><b>3</b>Point your phone at this code</li></ol>
+      ${Object.keys(info.demo_codes).length ? `<div class="demo"><span>Demo, no phone:</span>${Object.entries(info.demo_codes).map(([c, n]) => `<button data-code="${esc(c)}">${esc(n)}</button>`).join("")}</div>` : ""}</div>
+      <div class="code"><div class="box"></div><p></p></div></section>`,
+    mount() { this.url = ""; },
+    update() {
+      if (!S.pair) return;
+      if (this.url !== S.pair.url) {
+        this.url = S.pair.url;
+        const q = qrcode(0, "Q"); q.addData(this.url); q.make();
+        const n = q.getModuleCount(), hole = Math.floor(n * .11), mid = n / 2;
+        let d = "";
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x) && !(Math.abs(x + .5 - mid) < hole && Math.abs(y + .5 - mid) < hole)) d += `M${x} ${y}h1v1h-1z`;
+        $(".code .box").innerHTML = `<svg viewBox="-4 -4 ${n + 8} ${n + 8}" shape-rendering="crispEdges"><path d="${d}" fill="#0d2b2d"/></svg><svg class="face" viewBox="-124 -134 116 84">${'<rect x="-118" y="-128" width="104" height="72" rx="16" fill="#0d2b2d"/><g class="eyes"><path d="M-92-94v10M-42-94v10" stroke="#ffd84d" stroke-width="10" stroke-linecap="round"/></g><path d="M-78-74c6 6 18 6 24 0" stroke="#ffd84d" stroke-width="5" stroke-linecap="round" fill="none"/>'}</svg><div class="ok">${icon("here")}</div>`;
+      }
+      const on = S.pair.state === "scanned";
+      $(".code").classList.toggle("scanned", on);
+      $(".code p").textContent = on ? "Phone found! Now send your list from the phone." : "This code works once and renews itself.";
+    },
   },
 
   list: {
@@ -250,10 +395,15 @@ const SCREENS = {
       <button class="zoom" data-zoom aria-label="Show whole store or follow trolley"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <div class="trip"><div><b></b><span></span><div class="bar"><i></i></div></div><span class="row"></span></div></div>
       <div class="side"><div class="stop-card"></div><aside class="ad"></aside></div></section>`,
-    mount() { map = new StoreMap($(".map"), info.map); ad.start($(".ad")); this.total = 0; this.turnKey = ""; },
+    mount() { map = new StoreMap($(".map"), info.map); ad.start($(".ad")); this.total = 0; this.turnKey = this.halt = ""; },
     update() {
       const leg = S.legs[S.leg], here = S.phase === "arrived", last = S.leg === S.legs.length - 1;
       map.setRoute(S.legs, S.leg);
+      const halt = here || S.phase === "paused" ? S.leg + S.phase : "";
+      if (halt !== this.halt) {
+        this.halt = halt;
+        if (halt) promo.show(here ? leg.section : T?.section || leg.section); else promo.hide();
+      }
       $(".trip .row").innerHTML = (S.phase === "moving" ? '<button class="btn plain" data-act="pause">Pause</button>' : "") +
         (S.phase === "paused" || S.phase === "blocked" ? '<button class="btn" data-act="resume">Go on</button>' : "") + '<button class="btn stop" data-act="stop">End trip</button>';
       const items = leg.checkout ? [] : S.items.filter((i) => products[i.id].section === leg.section);
@@ -282,20 +432,22 @@ const SCREENS = {
     },
   },
 
-  finish: { html: () => message(ART.happy, "What next?", `<p>${S.items.length ? `${S.items.length} ${S.items.length === 1 ? "item is" : "items are"} still on your list. I'll keep it if you stay.` : "I can keep helping, or head home."}</p>
-      <div class="row"><button class="btn" data-act="keep">Keep using</button><button class="btn plain" data-act="done">I'm done</button></div>`) },
+  finish: { html: () => `<section class="centre">${ART.happy}<h1>What next?</h1><p>${S.items.length ? `${S.items.length} ${S.items.length === 1 ? "item is" : "items are"} still on your list. I'll keep it if you stay.` : "I can keep helping, or head home."}</p>
+      <div class="pair"><button class="btn huge" data-act="keep">Keep using</button><button class="btn huge plain" data-act="done">I'm done</button></div></section>` },
 
-  clear: { html: () => message(ART.basket, "Please empty the trolley", `<ul><li>Take out all your items and bags</li><li>Check the bottom of the basket</li><li>Step back, I'm about to drive home</li></ul><button class="btn" data-act="empty">It's empty, go home</button>`) },
+  clear: { html: () => `<section class="ending">${message(ART.basket, "Please empty the trolley", `<ul><li>Take out all your items and bags</li><li>Check the bottom of the basket</li><li>Step back, I'm about to drive home</li></ul>`)}<div class="foot"><button class="btn huge" data-act="empty">It's empty, go home</button></div></section>` },
 
   returning: {
-    html: () => `<section class="guiding"><div class="map" data-panels="1"><div class="turn"></div><div class="trip"><div><b></b><span>Thank you for shopping with me</span></div><button class="btn stop" data-act="stop_return">Stop</button></div></div>
+    html: () => `<section class="guiding homeward"><div class="map" data-panels="1"><div class="turn"></div><div class="trip"><div><b></b><span>Thank you for shopping with me</span></div><button class="btn stop" data-act="stop_return">Stop</button></div></div>
       <div class="side"><aside class="ad"></aside></div></section>`,
     mount() { map = new StoreMap($(".map"), info.map); map.overview = true; ad.start($(".ad")); },
     update() {
+      if (S.legs.length) map.setRoute(S.legs, 0);
       const stuck = S.phase === "blocked";
       $(".turn").innerHTML = `${icon(stuck ? "pause" : "straight")}<div><b>${stuck ? "My way is blocked" : "Going back to my nest"}</b>${stuck ? "Please tell a staff member" : "Please keep the way clear"}</div>`;
       $(".trip b").textContent = "Bye for now!";
     },
+    tick(t) { if (t.along != null) map.setAlong(t.along); },
   },
 };
 
@@ -308,7 +460,8 @@ document.addEventListener("click", (e) => {
   else if (d.add) changeQty(d.add, 1);
   else if (d.qty) changeQty(d.qty, +d.by);
   else if (d.pick) act("pick", { id: d.pick });
-  else if (d.code) act("qr", { code: d.code });
+  else if (d.code) act("demo_link", { code: d.code });
+  else if ("promo" in d) promo.hide();
   else if ("zoom" in d) map.overview = !map.overview;
   else if ("sec" in d) { find.section = d.sec; find.text = $("#q").value = ""; drawResults(); $(".results").scrollTop = 0; }
   else if (d.key) {

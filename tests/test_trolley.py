@@ -14,6 +14,7 @@ STORE = st.Store()
 def make(**over):
     cfg = copy.deepcopy(load_json("config.json"))
     cfg["sim"] = {"speed": 400, "scan_seconds": 0.05}
+    cfg["locate_seconds"] = 0.1
     cfg.update(over)
     s = Session(cfg, STORE, SimRobot(cfg, STORE))
     s.clients = 1
@@ -41,12 +42,15 @@ class Data(unittest.TestCase):
         self.assertEqual(ids, set(STORE.ads))
         for p in STORE.products.values():
             self.assertIn(p["section"], ids)
-        for ads in STORE.ads.values():
+        for section, ads in STORE.ads.items():
+            self.assertTrue(any(ad.get("big") for ad in ads), section)
+            self.assertGreaterEqual(len({ad["brand"] for ad in ads}), 3, section)
             for ad in ads:
                 self.assertTrue((st.ROOT / "ui/ads" / ad["image"]).is_file(), ad["image"])
         for s in STORE.sections:
             self.assertGreaterEqual(STORE._gap(*s["stop"]), st.CLEARANCE, s["id"])
             self.assertEqual(STORE.section_at(*s["stop"]), s["id"])
+            self.assertGreater(STORE.edge(*s["stop"])[0], STORE.map["warn_distance"])
 
 
 class Routing(unittest.TestCase):
@@ -109,10 +113,15 @@ class Flow(unittest.TestCase):
     def test_guide_with_qr(self):
         s = make()
         do(s, "start", "auto", "guide", "existing_user")
-        for bad in ("nope-1", "https://x.y/?a=b", ""):
+        token = s.pair["token"]
+        self.assertIn(token, s.state()["pair"]["url"])
+        aina = load_json("shoppers.json")["AINA-2041"]
+        for bad in ("nope", "", None, "\u00e9"):
             with self.assertRaises(ActionError):
-                s.act("qr", {"code": bad})
-        s.act("qr", {"code": "trolley:AINA-2041"})
+                s.phone_link(bad, aina)
+        s.phone_hello(token)
+        self.assertEqual(s.state()["pair"]["state"], "scanned")
+        s.phone_link(token, aina)
         self.assertEqual((s.screen, s.shopper, len(s.items)), ("list", "Aina", 5))
         do(s, "plan")
         until(s, lambda: s.screen == "guiding")
@@ -123,6 +132,39 @@ class Flow(unittest.TestCase):
                     s.act("pick", {"id": i["id"]})
             do(s, "next")
         self.assertEqual((s.screen, s.items), ("finish", {}))
+        with self.assertRaises(ActionError):      # a used code is dead
+            s.phone_link(token, aina)
+
+    def test_qr_code_renews_itself(self):
+        s = make(pair_seconds=0.1)
+        do(s, "start", "auto", "guide", "existing_user")
+        first = s.pair["token"]
+        until(s, lambda: s.pair["token"] != first)
+        s.phone_hello(first)                      # scanned just before it changed: still fine
+        self.assertEqual(s.pair["token"], first)
+        until(s, lambda: s.pair["token"] != first)
+        do(s, "back")
+        with self.assertRaises(ActionError):
+            s.phone_hello(s.pair["token"])
+
+    def test_mobile_api(self):
+        replies = [None, {"status": "scanned"}, OSError("down"),
+                   {"status": "linked", "name": "Mei", "items": [{"name": "Fresh milk", "qty": 2}, {"name": "Moon dust"}]}]
+        cfg = {"open_url": "https://app.example/l/{token}", "poll_url": "https://api.example/{token}",
+               "token_env": "X", "timeout": 1}
+        s = make(mobile_api=cfg)
+
+        def ask(token):
+            r = replies.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return r
+        s.ask_api = ask
+        do(s, "start", "auto", "guide", "existing_user")
+        self.assertTrue(s.pair["url"].startswith("https://app.example/l/"))
+        until(s, lambda: s.screen == "list")
+        self.assertEqual((s.shopper, list(s.items)), ("Mei", ["fresh-milk"]))
+        self.assertIn("Moon dust", s.notice)
 
     def test_pause_resume_and_unpicked_items_stay(self):
         s = make(sim={"speed": 1, "scan_seconds": 1})
@@ -146,6 +188,60 @@ class Flow(unittest.TestCase):
         s.clients = 0
         until(s, lambda: s.target == "lost")
         self.assertEqual(s.robot.nav, "idle")
+
+    def test_no_go_area_warns_then_locks_then_goes_home(self):
+        for start in (["manual"], ["auto", "follow"]):
+            s = make(sim={"speed": 40, "scan_seconds": 0.05})
+            seen = []
+            lock = s.robot.lock
+            s.robot.lock = lambda: (seen.append("lock"), lock())
+            do(s, "start", *start)
+            until(s, lambda: s.screen in ("manual", "following"))
+            do(s, "demo_walk")
+            until(s, lambda: s.edge == "parking lot")
+            self.assertIn(s.screen, ("manual", "following"))      # warned, not locked yet
+            until(s, lambda: s.screen == "restricted")
+            self.assertEqual((seen, s.robot.nav, s.place), (["lock"], "idle", "parking lot"))
+            do(s, "stop", "keep", "start")                         # nothing else gets it moving
+            self.assertEqual(s.screen, "restricted")
+            do(s, "empty")
+            self.assertEqual(s.robot.nav, "idle")                  # finds itself before it drives
+            until(s, lambda: s.screen == "returning")
+            until(s, lambda: s.screen == "welcome")
+            self.assertLess(math.dist(s.pose(), STORE.nest), 0.1)
+
+    def test_turning_back_clears_the_warning(self):
+        s = make(sim={"speed": 40, "scan_seconds": 0.05})
+        do(s, "start", "manual", "demo_walk")
+        until(s, lambda: s.edge)
+        do(s, "demo_walk")
+        until(s, lambda: not s.edge)
+        self.assertEqual(s.screen, "manual")
+
+    def test_floor_sensor_and_stop_while_leaving(self):
+        s = make(sim={"speed": 2, "scan_seconds": 1})
+        do(s, "start", "manual")
+        status = s.robot.status
+        s.robot.status = lambda: dict(status(), pose=None, boundary=True)   # sensor only, no position
+        until(s, lambda: s.screen == "restricted")
+        s.robot.status = status
+        s.robot.x, s.robot.y = 18, 26
+        do(s, "empty")
+        until(s, lambda: s.screen == "returning")
+        do(s, "stop_return")
+        self.assertEqual(s.screen, "restricted")
+
+    def test_unknown_position_never_drives(self):
+        s = make(locate_timeout=0.3)
+        do(s, "start", "manual", "stop", "done")
+        status = s.robot.status
+        s.robot.status = lambda: dict(status(), pose=None)
+        do(s, "empty")
+        until(s, lambda: s.phase == "lost")
+        self.assertEqual((s.screen, s.robot.nav), ("locating", "idle"))
+        s.robot.status = status
+        do(s, "empty")
+        until(s, lambda: s.screen == "returning")
 
     def test_late_taps_are_ignored(self):
         s = make()

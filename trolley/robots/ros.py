@@ -1,9 +1,12 @@
 """ROS 2 adapter (Humble, Jazzy or newer). Needs a sourced ROS environment and nav2_msgs.
 
 Topics and actions
-    out  /trolley/mode           std_msgs/String  idle | manual | scan | follow | guide | return (latched)
+    out  /trolley/mode           std_msgs/String  idle | manual | scan | follow | guide | return | lock | locate (latched)
+                                 "follow" means: reverse after the person, handle side first
     in   /trolley/target_status  std_msgs/String  JSON {"state": "scanning|locked|lost", "progress": 0..1, "distance": m}
-    in   /trolley/qr_code        std_msgs/String  optional, if a robot camera reads the QR code
+                                 "lock" means: brake the wheels so that nobody can push the trolley
+                                 "locate" means: stand still and refresh localisation
+    in   /trolley/boundary       std_msgs/Bool    optional floor sensor: true = a no-go area starts here
     in   /battery_state          sensor_msgs/BatteryState  optional
     tf   map -> base_link        trolley position
     act  navigate_to_pose        nav2_msgs/action/NavigateToPose
@@ -22,26 +25,27 @@ from rclpy.executors import SingleThreadedExecutor
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import BatteryState
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 
 class RosRobot:
     def __init__(self, cfg, store):
         c = cfg["ros"]
-        self.cfg, self.lock = c, threading.RLock()
+        self.cfg, self.mutex = c, threading.RLock()
         o = c["store_origin"]
         self.ox, self.oy, self.oyaw = float(o["x"]), float(o["y"]), float(o["yaw"])
         self.nav, self.target, self.progress = "idle", "none", 0.0
-        self.distance = self.battery = self.qr = self.goal = None
+        self.distance = self.battery = self.goal = None
         self.mode, self.job = "idle", 0
+        self.boundary, self.stamp, self.stamp_t = False, None, 0.0
 
         rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
         self.node = rclpy.create_node("trolley_ui")
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.mode_pub = self.node.create_publisher(String, "/trolley/mode", latched)
         self.node.create_subscription(String, "/trolley/target_status", self._on_target, 10)
-        self.node.create_subscription(String, "/trolley/qr_code", self._on_qr, 10)
+        self.node.create_subscription(Bool, "/trolley/boundary", self._on_boundary, 10)
         self.node.create_subscription(BatteryState, "/battery_state", self._on_battery,
                                       qos_profile_sensor_data)
         self.tf = Buffer()
@@ -77,13 +81,12 @@ class RosRobot:
         except (ValueError, KeyError, TypeError, AttributeError):
             self.node.get_logger().warn("bad /trolley/target_status: %r" % msg.data)
             return
-        with self.lock:
+        with self.mutex:
             if self.mode in ("scan", "follow") and state in ("scanning", "locked", "lost"):
                 self.target, self.progress, self.distance = state, progress, distance
 
-    def _on_qr(self, msg):
-        with self.lock:
-            self.qr = msg.data
+    def _on_boundary(self, msg):
+        self.boundary = msg.data
 
     def _on_battery(self, msg):
         p = msg.percentage
@@ -91,22 +94,29 @@ class RosRobot:
             self.battery = round(p * 100 if p <= 1.0 else p)
 
     def manual(self):
-        with self.lock:
-            self.stop()
-            self._set_mode("manual")
+        with self.mutex:
+            self.stop("manual")
+
+    def lock(self):
+        with self.mutex:
+            self.stop("lock")
+
+    def locate(self):
+        with self.mutex:
+            self.stop("locate")
 
     def scan(self):
-        with self.lock:
+        with self.mutex:
             self.stop()
             self.target = "scanning"
             self._set_mode("scan")
 
     def follow(self):
-        with self.lock:
+        with self.mutex:
             self._set_mode("follow")
 
     def goto(self, path, mode):
-        with self.lock:
+        with self.mutex:
             self._cancel()
             job = self.job
             if not self.client.server_is_ready():
@@ -131,7 +141,7 @@ class RosRobot:
 
     def _accepted(self, future, job):
         handle = future.result()
-        with self.lock:
+        with self.mutex:
             if job != self.job:          # stopped before Nav2 answered
                 if handle.accepted:
                     handle.cancel_goal_async()
@@ -144,7 +154,7 @@ class RosRobot:
         handle.get_result_async().add_done_callback(lambda f: self._finished(f, job))
 
     def _finished(self, future, job):
-        with self.lock:
+        with self.mutex:
             if job != self.job:
                 return
             self.goal = None
@@ -158,26 +168,29 @@ class RosRobot:
             self.goal.cancel_goal_async()
             self.goal = None
 
-    def stop(self):
-        with self.lock:
+    def stop(self, mode="idle"):
+        with self.mutex:
             self._cancel()
             self.nav, self.target, self.progress, self.distance = "idle", "none", 0.0, None
-            self._set_mode("idle")
+            self._set_mode(mode)
 
     def status(self):
         pose = None
         try:
-            t = self.tf.lookup_transform(self.cfg["map_frame"], self.cfg["base_frame"],
-                                         rclpy.time.Time()).transform
+            tf = self.tf.lookup_transform(self.cfg["map_frame"], self.cfg["base_frame"], rclpy.time.Time())
+            stamp = (tf.header.stamp.sec, tf.header.stamp.nanosec)
+            if stamp != self.stamp:
+                self.stamp, self.stamp_t = stamp, time.monotonic()
+            t = tf.transform
             q = t.rotation
             yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-            pose = self.to_store(t.translation.x, t.translation.y, yaw)
+            if time.monotonic() - self.stamp_t < 2:      # an old transform is not a position
+                pose = self.to_store(t.translation.x, t.translation.y, yaw)
         except TransformException:
             pass
-        with self.lock:
-            qr, self.qr = self.qr, None
+        with self.mutex:
             return {"pose": pose, "nav": self.nav, "target": self.target, "progress": self.progress,
-                    "distance": self.distance, "battery": self.battery, "qr": qr}
+                    "distance": self.distance, "battery": self.battery, "boundary": self.boundary}
 
     def close(self):
         self.stop()
