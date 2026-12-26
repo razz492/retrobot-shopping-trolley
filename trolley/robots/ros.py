@@ -11,6 +11,7 @@ Topics and actions
 import json
 import math
 import threading
+import time
 
 import rclpy
 from action_msgs.msg import GoalStatus
@@ -180,6 +181,8 @@ class RosRobot:
 
     def close(self):
         self.stop()
+        time.sleep(0.3)              # let the cancel and the "idle" message go out
         self.executor.shutdown(timeout_sec=1)
+        self.thread.join(timeout=2)
         self.node.destroy_node()
         rclpy.shutdown()
