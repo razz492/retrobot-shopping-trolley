@@ -1,0 +1,145 @@
+"""Web server for the trolley screen. Python standard library only."""
+import json
+import logging
+import mimetypes
+import signal
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlsplit
+
+from .robots import make_robot
+from .session import ActionError, Session
+from .store import ROOT, Store, load_json
+
+log = logging.getLogger("trolley")
+UI = ROOT / "ui"
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("text/javascript", ".js")
+
+
+def merge(base, extra):
+    for k, v in extra.items():
+        base[k] = merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return base
+
+
+def load_config():
+    cfg = load_json("config.json")
+    if (ROOT / "config" / "local.json").exists():
+        merge(cfg, load_json("local.json"))
+    return cfg
+
+
+def make_handler(cfg, store, session):
+    info = {"map": store.map, "products": list(store.products.values()), "ads": store.ads,
+            "brand": cfg["brand"], "currency": cfg["currency"], "sim": cfg["robot"] == "sim",
+            "scan_stream_url": cfg["scan_stream_url"],
+            "demo_codes": {k: v["name"] for k, v in load_json("shoppers.json").items()}
+            if not cfg["mobile_api"]["url"] else {}}
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, code, body, kind="application/json"):
+            if not isinstance(body, bytes):
+                body = json.dumps(body).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            path = unquote(urlsplit(self.path).path)
+            if path == "/api/info":
+                return self.reply(200, info)
+            if path == "/api/events":
+                return self.events()
+            path = {"/": "/index.html", "/phone": "/phone.html"}.get(path, path)
+            f = (UI / path.lstrip("/")).resolve()
+            if UI not in f.parents or not f.is_file():
+                return self.reply(404, {"error": "not found"})
+            self.reply(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+
+        def do_POST(self):
+            # JSON only: a web page elsewhere cannot send this without a CORS preflight.
+            if self.path != "/api/action" or self.headers.get_content_type() != "application/json":
+                return self.reply(404, {"error": "not found"})
+            try:
+                n = int(self.headers.get("Content-Length", 0))
+                body = json.loads(self.rfile.read(min(n, 65536)))
+                session.act(body.pop("action"), body)
+                self.reply(200, session.state())
+            except ActionError as e:
+                self.reply(400, {"error": str(e)})
+            except (ValueError, KeyError, TypeError, AttributeError):
+                log.exception("bad action")
+                self.reply(400, {"error": "Something went wrong. Please try again."})
+
+        def events(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.connection.settimeout(3)
+            with session.lock:
+                session.clients += 1
+            rev = None
+            try:
+                while True:
+                    state = session.state()
+                    if state["rev"] != rev:
+                        rev = state["rev"]
+                        self.wfile.write(b"event: state\ndata: " + json.dumps(state).encode() + b"\n\n")
+                    self.wfile.write(b"event: tick\ndata: " + json.dumps(session.tick()).encode() + b"\n\n")
+                    time.sleep(0.1)
+            except OSError:
+                pass
+            finally:
+                with session.lock:
+                    session.clients -= 1
+
+        def log_message(self, *args):
+            pass
+
+    return Handler
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+
+def run_loop(session, stop):
+    while not stop.wait(0.1):
+        try:
+            session.update()
+        except Exception:
+            log.exception("update failed")
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    cfg = load_config()
+    store = Store()
+    robot = make_robot(cfg, store)
+    session = Session(cfg, store, robot)
+    stop = threading.Event()
+    threading.Thread(target=run_loop, args=(session, stop), daemon=True).start()
+    server = Server((cfg["host"], cfg["port"]), make_handler(cfg, store, session))
+
+    def quit_(*_):
+        stop.set()
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, quit_)
+    signal.signal(signal.SIGINT, quit_)
+    log.info("robot=%s  screen: http://localhost:%s", cfg["robot"], cfg["port"])
+    try:
+        server.serve_forever()
+    finally:
+        robot.stop()
+        robot.close()
+
+
+if __name__ == "__main__":
+    main()

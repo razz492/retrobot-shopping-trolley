@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo shopping app</title>
+<style>
+@font-face{font-family:Rubik;src:url(fonts/rubik-latin-wght-normal.woff2) format("woff2");font-weight:300 900}
+body{margin:0;padding:24px;font:18px/1.45 Rubik,sans-serif;color:#0d2b2d;background:#ffd84d}
+main{max-width:360px;margin:auto}h1{font-size:32px;line-height:1.1}button{font:inherit;padding:12px 20px;border:0;border-radius:12px;background:#fff;margin-right:8px}
+button.on{background:#07484c;color:#fff}#qr{background:#fff;border-radius:20px;padding:8px;margin:20px 0}#qr svg{display:block;width:100%;height:auto}
+</style>
+</head>
+<body><main><h1>My shopping list</h1><p>Demo stand-in for the mobile app. Show this code to the trolley.</p><div id="who"></div><div id="qr"></div></main>
+<script src="vendor/qrcode.js"></script>
+<script>
+fetch("/api/info").then((r) => r.json()).then(({ demo_codes }) => {
+  const show = (code) => {
+    const q = qrcode(0, "M"); q.addData("trolley:" + code); q.make();
+    document.getElementById("qr").innerHTML = q.createSvgTag({ cellSize: 8, margin: 32, scalable: true });
+    for (const b of document.querySelectorAll("button")) b.className = b.dataset.code === code ? "on" : "";
+  };
+  for (const [code, name] of Object.entries(demo_codes)) {
+    const b = document.createElement("button"); b.textContent = name; b.dataset.code = code; b.onclick = () => show(code);
+    document.getElementById("who").append(b);
+  }
+  if (Object.keys(demo_codes).length) show(Object.keys(demo_codes)[0]);
+});
+</script></body></html>

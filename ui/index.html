@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Trolley screen</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <button id="back" data-act="back" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back</span></button>
+  <strong id="brand"></strong>
+  <span id="place"></span>
+  <span id="battery"></span>
+</header>
+<main id="main"></main>
+<div id="toast" role="status" hidden></div>
+<div id="offline" hidden><p>Reconnecting to the trolley…</p></div>
+<script src="vendor/jsQR.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

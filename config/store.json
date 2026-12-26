@@ -1,0 +1,27 @@
+{
+  "_help": "Floor plan in metres. x goes right, y goes DOWN, (0,0) is the top-left corner. 'zone' = floor area used to sense the section, 'stop' = where the trolley parks for that section. Rects are [x, y, width, height]. Every point of a stop must be free floor.",
+  "width": 36, "height": 20,
+  "nest": [2, 18],
+  "checkout": [14, 16.5],
+  "sections": [
+    {"id": "produce",   "name": "Fruit & Veg",    "color": "#cfe8b4", "zone": [0, 4, 9.2, 10],     "stop": [7.5, 8.5]},
+    {"id": "bakery",    "name": "Bakery",         "color": "#f7d9ae", "zone": [0, 0, 12, 4],       "stop": [8.5, 2.5]},
+    {"id": "meat",      "name": "Meat & Seafood", "color": "#f6c3bd", "zone": [12, 0, 12, 4],      "stop": [21, 2.5]},
+    {"id": "dairy",     "name": "Dairy & Eggs",   "color": "#c9e2f7", "zone": [24, 0, 12, 4],      "stop": [32.5, 2.5]},
+    {"id": "pantry",    "name": "Rice & Pantry",  "color": "#f3e3a0", "zone": [9.2, 4, 4, 10],     "stop": [11, 9]},
+    {"id": "snacks",    "name": "Snacks",         "color": "#fbcfa4", "zone": [13.2, 4, 4, 10],    "stop": [15, 9]},
+    {"id": "drinks",    "name": "Drinks",         "color": "#b9e6e0", "zone": [17.2, 4, 4, 10],    "stop": [19, 9]},
+    {"id": "household", "name": "Household",      "color": "#d5d6f3", "zone": [21.2, 4, 4, 10],    "stop": [23, 9]},
+    {"id": "care",      "name": "Personal Care",  "color": "#f4cfe3", "zone": [25.2, 4, 4, 10],    "stop": [27, 9]},
+    {"id": "frozen",    "name": "Frozen",         "color": "#c3dcee", "zone": [29.2, 4, 6.8, 10],  "stop": [33, 9]},
+    {"id": "front",     "name": "Checkout",       "color": "#eceae2", "zone": [0, 14, 36, 6],      "stop": [14, 16.5]}
+  ],
+  "shelves": [
+    [1, 0, 10, 1.4], [13, 0, 10, 1.4], [25, 0, 10, 1.4],
+    [0, 4.5, 1.4, 8.5], [3.8, 5, 2.4, 3], [3.8, 9.5, 2.4, 3],
+    [8.5, 4.5, 1.4, 9], [12.5, 4.5, 1.4, 9], [16.5, 4.5, 1.4, 9],
+    [20.5, 4.5, 1.4, 9], [24.5, 4.5, 1.4, 9], [28.5, 4.5, 1.4, 9],
+    [34.6, 4.5, 1.4, 9],
+    [12, 16, 1, 2.4], [15, 16, 1, 2.4], [18, 16, 1, 2.4], [21, 16, 1, 2.4], [24, 16, 1, 2.4]
+  ]
+}

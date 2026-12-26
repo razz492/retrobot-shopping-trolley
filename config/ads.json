@@ -1,0 +1,35 @@
+{
+  "_help": "Demo ads (invented brands and prices). 'image' is a file in ui/ads/: SVG, PNG or JPG. 'bg' and 'ink' set the colours.",
+  "produce": [
+    {"title": "Bananas, picked this week", "text": "Cameron Sun, 1 kg bunch", "price": "RM 3.90", "image": "bananas.svg", "bg": "#2f7d3b", "ink": "#ffffff"},
+    {"title": "Crunch into red apples", "text": "Buy 5, get 1 free", "price": "5 + 1", "image": "apple.svg", "bg": "#ffe1d6", "ink": "#6d1420"}],
+  "bakery": [
+    {"title": "Warm from the oven at 4 pm", "text": "Pagi Bakery butter loaf", "price": "RM 4.50", "image": "bread.svg", "bg": "#8a3f14", "ink": "#ffffff"},
+    {"title": "Six doughnuts, one box", "text": "Mix any glaze", "price": "RM 9.90", "image": "doughnut.svg", "bg": "#ffd3e2", "ink": "#6a1b3d"}],
+  "meat": [
+    {"title": "Landed this morning", "text": "Laut Biru mackerel, cleaned free", "price": "RM 12.90", "image": "fish.svg", "bg": "#0f4c81", "ink": "#ffffff"},
+    {"title": "Sunday roast, sorted", "text": "Kampung Best whole chicken", "price": "RM 15.90", "image": "chicken.svg", "bg": "#ffe2b8", "ink": "#6b2b0c"}],
+  "dairy": [
+    {"title": "Two cartons, better price", "text": "Padang Fresh milk, 1 L", "price": "2 for RM 13", "image": "milk.svg", "bg": "#1d6fd1", "ink": "#ffffff"},
+    {"title": "Ten good eggs", "text": "Ladang Ria, grade A", "price": "RM 5.90", "image": "eggs.svg", "bg": "#fff0c2", "ink": "#5b3b05"}],
+  "pantry": [
+    {"title": "Rice for the whole month", "text": "Sawah Mas jasmine, 5 kg", "price": "RM 28.90", "image": "rice.svg", "bg": "#a81f2d", "ink": "#ffffff"},
+    {"title": "Dinner in three minutes", "text": "Kari Kuat noodles, pack of 5", "price": "RM 4.90", "image": "noodles.svg", "bg": "#ffd84d", "ink": "#5a1f00"}],
+  "snacks": [
+    {"title": "Movie night needs these", "text": "Krup Krap potato chips", "price": "3 for RM 12", "image": "chips.svg", "bg": "#e4572e", "ink": "#ffffff"},
+    {"title": "Break off a square", "text": "Koko Lane 60% dark", "price": "RM 3.90", "image": "chocolate.svg", "bg": "#f2dcc6", "ink": "#4a2210"}],
+  "drinks": [
+    {"title": "Pressed, never sweetened", "text": "Oren & Co orange juice", "price": "RM 6.50", "image": "juice.svg", "bg": "#00897b", "ink": "#ffffff"},
+    {"title": "Kopi before anything", "text": "Kedai Pagi instant, 20 sticks", "price": "RM 14.90", "image": "coffee.svg", "bg": "#f4e1cc", "ink": "#47260f"}],
+  "household": [
+    {"title": "One drop, clean stack", "text": "Kilat lime dish soap", "price": "RM 5.50", "image": "soap.svg", "bg": "#4b4fc4", "ink": "#ffffff"},
+    {"title": "Stock up on soft rolls", "text": "Awan 3-ply, pack of 10", "price": "RM 12.90", "image": "rolls.svg", "bg": "#cfeaf5", "ink": "#0d3b52"}],
+  "care": [
+    {"title": "Hair day, every day", "text": "Bunga hibiscus shampoo", "price": "RM 12.90", "image": "shampoo.svg", "bg": "#b0246b", "ink": "#ffffff"},
+    {"title": "Mint that wakes you up", "text": "Putih toothpaste twin pack", "price": "RM 13.90", "image": "toothpaste.svg", "bg": "#c8f0e4", "ink": "#0b4a3b"}],
+  "frozen": [
+    {"title": "Two scoops, no sharing", "text": "Kutub mango ice cream", "price": "RM 14.90", "image": "icecream.svg", "bg": "#0b5c8a", "ink": "#ffffff"},
+    {"title": "Pan to plate in 8 minutes", "text": "Lipat chicken dumplings", "price": "RM 11.90", "image": "dumplings.svg", "bg": "#e0ecf7", "ink": "#12395c"}],
+  "front": [
+    {"title": "Bring a bag, save 20 sen", "text": "Every bag, every visit", "price": "− 20 sen", "image": "bag.svg", "bg": "#2f7d3b", "ink": "#ffffff"}]
+}
