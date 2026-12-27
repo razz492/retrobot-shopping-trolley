@@ -21,10 +21,10 @@ if [ -f config/secrets.env ]; then set -a; . config/secrets.env; set +a; fi
 [ "${1:-}" = --server ] && exec python3 -m trolley
 
 BROWSER=
-for b in chromium chromium-browser google-chrome google-chrome-stable; do
+for b in chromium chromium-browser google-chrome google-chrome-stable firefox; do
   command -v "$b" >/dev/null && { BROWSER=$b; break; }
 done
-[ -n "$BROWSER" ] || { echo "No Chromium or Chrome found. Run ./install.sh first." >&2; exit 1; }
+[ -n "$BROWSER" ] || { echo "No Chromium, Chrome or Firefox found. Run ./install.sh first." >&2; exit 1; }
 
 # Keep the server alive for as long as the kiosk runs.
 ( trap 'kill "$pid" 2>/dev/null; wait "$pid"; exit' TERM INT
@@ -39,12 +39,32 @@ for _ in $(seq 60); do
 done
 
 PROFILE="$HOME/.local/share/trolley-screen"
-[ -d "$HOME/snap/chromium" ] || [ -x /snap/bin/chromium ] && PROFILE="$HOME/snap/chromium/common/trolley-screen"
-mkdir -p "$PROFILE"
+if [ "$BROWSER" = firefox ]; then
+  # The snap version of Firefox can only write inside its own folder.
+  [ -x /snap/bin/firefox ] && PROFILE="$HOME/snap/firefox/common/trolley-screen"
+  mkdir -p "$PROFILE"
+  cat > "$PROFILE/user.js" <<'JS'
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("browser.translations.enable", false);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.startup.max_resumed_crashes", -1);
+user_pref("termsofuse.bypassNotification", true);
+user_pref("apz.allow_zooming", false);
+user_pref("full-screen-api.warning.timeout", 0);
+JS
+  export MOZ_USE_XINPUT2=1          # touch input on X11
+  ARGS=(--no-remote --profile "$PROFILE" --kiosk)
+else
+  [ -d "$HOME/snap/chromium" ] || [ -x /snap/bin/chromium ] && PROFILE="$HOME/snap/chromium/common/trolley-screen"
+  mkdir -p "$PROFILE"
+  ARGS=(--kiosk --start-fullscreen --no-first-run --noerrdialogs --disable-session-crashed-bubble
+    --disable-pinch --overscroll-history-navigation=0 --password-store=basic --ozone-platform-hint=auto
+    --user-data-dir="$PROFILE")
+fi
 
 # A browser crash restarts it; closing it on purpose (Alt+F4) ends the kiosk.
-until "$BROWSER" --kiosk --start-fullscreen --no-first-run --noerrdialogs --disable-session-crashed-bubble \
-    --disable-pinch --overscroll-history-navigation=0 --password-store=basic --ozone-platform-hint=auto \
-    --user-data-dir="$PROFILE" "http://localhost:$PORT/"; do
+until "$BROWSER" "${ARGS[@]}" "http://localhost:$PORT/"; do
   sleep 2
 done

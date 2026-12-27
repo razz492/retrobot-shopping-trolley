@@ -8,7 +8,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 if ! command -v python3 >/dev/null; then
   sudo apt-get update && sudo apt-get install -y python3
 fi
-if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null && ! command -v google-chrome >/dev/null; then
+if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null && ! command -v google-chrome >/dev/null && ! command -v firefox >/dev/null; then
   sudo apt-get update
   sudo apt-get install -y chromium-browser || sudo apt-get install -y chromium
 fi

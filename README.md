@@ -1,7 +1,7 @@
 # Trolley screen
 
 Fullscreen touch UI for an autonomous shopping trolley with a 10-inch display.
-It runs on plain Python 3 (no pip packages) and Chromium, works offline, and comes with a simulated robot.
+It runs on plain Python 3 (no pip packages) and Chromium (or Firefox), works offline, and comes with a simulated robot.
 
 ## Install on any Ubuntu machine
 
