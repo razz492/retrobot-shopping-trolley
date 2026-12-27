@@ -115,6 +115,11 @@ class OnePerson(unittest.TestCase):
         self.assertEqual(self.see(2, (.5, 1.5, self.ANNA))[1]["state"], "scanning")
         self.assertEqual(self.see(1, (.5, 1.5, self.ANNA), (.8, 4.0, self.BEN))[1]["state"], "locked")
 
+    def test_a_missed_picture_does_not_restart_the_scan(self):
+        self.see(1.5, (.5, 1.5, self.ANNA))
+        self.see(.2)
+        self.assertEqual(self.see(1.2, (.5, 1.5, self.ANNA))[1]["state"], "locked")
+
     def test_someone_swapping_in_restarts_the_scan(self):
         self.see(2, (.5, 1.5, self.ANNA))
         self.assertEqual(self.see(1, (.5, 1.5, self.BEN))[1]["state"], "scanning")

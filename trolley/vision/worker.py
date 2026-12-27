@@ -17,6 +17,9 @@ from .lock import PersonLock
 from .models import People
 
 
+RATE = 12                           # pictures checked per second; leaves the processor free for navigation
+
+
 class RealSense:
     def __init__(self):
         import pyrealsense2 as rs
@@ -72,7 +75,7 @@ class Worker:
             self.changed.notify_all()
 
     def run(self):
-        people, cam, done = People(), None, None
+        people, cam, done, due = People(), None, None, 0.0
         while True:
             with self.changed:
                 if self.mode == "idle" and cam is None:
@@ -105,6 +108,9 @@ class Worker:
                 time.sleep(1)
                 continue
             t = time.monotonic()
+            if t < due:
+                continue
+            due = max(due + 1 / RATE, t)
             found = people(img, depth, cam.unit)
             i = self.lock.update(found, t)
             out = {**self.lock.status(t), "seq": seq, "people": len(found), "t": t}

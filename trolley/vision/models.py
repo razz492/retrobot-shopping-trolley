@@ -14,7 +14,7 @@ class People:
         core = ov.Core()
 
         def load(name):
-            return core.compile_model(core.read_model(MODELS / name), "CPU", {"PERFORMANCE_HINT": "LATENCY"})
+            return core.compile_model(core.read_model(MODELS / name), "CPU", {"PERFORMANCE_HINT": "LATENCY", "INFERENCE_NUM_THREADS": 4})
         self.finder, self.looker = load("yolox_nano.onnx"), load("person-reidentification-retail-0287.xml")
         grid, step = [], []
         for k in (8, 16, 32):

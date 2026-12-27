@@ -10,6 +10,7 @@ HOLD, MIN_LOOKS = 2.5, 12           # seconds of standing still, and the picture
 SAME, KEEP, MARGIN = 0.65, 0.58, 0.10   # looks: surely the same person / good enough while in plain sight / lead over others
 BACK = 0.75                         # looks: needed to pick someone up again after they were out of sight
 HIDDEN, LOST = 0.4, 3.0             # seconds out of sight before the trolley waits / gives up
+BLINK = 0.5                         # seconds a person may be missed while being scanned
 CONFIRM = 3                         # pictures in a row needed to recognise someone who comes back
 
 
@@ -30,7 +31,7 @@ class PersonLock:
 
     def idle(self):
         self.state, self.hint, self.progress = "none", None, 0.0
-        self.box = self.dist = self.seen = self.start = None
+        self.box = self.dist = self.seen = self.start = self.last = None
         self.looks, self.anchors, self.recent = [], None, []
         self.speed, self.streak, self.streak_box, self.target = 0.0, 0, None, None
 
@@ -61,9 +62,12 @@ class PersonLock:
     def _scan(self, people, t):
         close = [i for i, p in enumerate(people) if p["dist"] is not None and p["dist"] <= FAR
                  or p["dist"] is None and p["box"][3] - p["box"][1] > 0.6]
+        if not close and self.last is not None and t - self.last < BLINK:
+            return None                # the detector missed a picture or two
         if len(close) != 1:
             self._restart("crowd" if close else "far" if people else "nobody")
             return None
+        self.last = t
         p = people[close[0]]
         if p["dist"] is None or p["dist"] < NEAR:
             self._restart("near")
