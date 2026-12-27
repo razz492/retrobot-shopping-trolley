@@ -16,6 +16,7 @@
   "phone_demo": {"port": 8091, "public_host": ""},
   "pair_seconds": 90,
   "dev_pin": "1234",
+  "sensor_test": "",
   "ros": {
     "map_frame": "map",
     "base_frame": "base_link",

@@ -16,6 +16,8 @@ cd smart-trolley
 - `./run.sh --server` starts it without a browser; open <http://localhost:8090>.
 - Alt+F4 closes the kiosk. Without a keyboard, tap the gear on the welcome screen and enter the developer PIN to
   leave full screen or close it. The PIN is `1234`; set your own with `"dev_pin": "..."` in `config/local.json`.
+- **Sensor test** in the same menu shows the lidar and camera live. To add it on a robot with a YDLidar and a RealSense
+  camera, set `"sensor_test": "tools/sensor-view/run.sh"` in `config/local.json`.
 - `python3 -m unittest` runs the tests.
 
 ## Flow

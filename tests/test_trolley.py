@@ -62,7 +62,7 @@ class Developer(unittest.TestCase):
         now = [0.0]
         with tempfile.NamedTemporaryFile("w+") as f, mock.patch("trolley.kiosk.os.kill") as kill:
             f.write("full"); f.flush()
-            k = Kiosk("4321", {"TROLLEY_KIOSK_FILE": f.name, "TROLLEY_KIOSK_PID": "99"}, lambda: now[0])
+            k = Kiosk("4321", "", {"TROLLEY_KIOSK_FILE": f.name, "TROLLEY_KIOSK_PID": "99"}, lambda: now[0])
             for _ in range(5):
                 self.assertRaisesRegex(ActionError, "Wrong", k.act, "0000", "window")
             self.assertRaisesRegex(ActionError, "Too many", k.act, "4321", "window")
@@ -76,9 +76,19 @@ class Developer(unittest.TestCase):
             kill.assert_called_once_with(99, signal.SIGUSR1)
 
     def test_off_without_run_sh(self):
-        k = Kiosk("4321", {})
+        k = Kiosk("4321", env={})
         self.assertIsNone(k.mode())
         self.assertRaises(ActionError, k.act, "4321", "close")
+
+    def test_sensor_test_opens_once_and_reports_a_failed_start(self):
+        k = Kiosk("4321", "sleep 30", {})
+        self.assertRaises(ActionError, k.act, "0000", "sensors")
+        k.act("4321", "sensors")
+        self.assertRaisesRegex(ActionError, "already", k.act, "4321", "sensors")
+        k.close()
+        self.assertIsNotNone(k.child.poll())
+        self.assertRaisesRegex(ActionError, "did not start", Kiosk("4321", "false", {}).act, "4321", "sensors")
+        self.assertRaisesRegex(ActionError, "not available", Kiosk("4321", "", {}).act, "4321", "sensors")
 
 
 class Routing(unittest.TestCase):

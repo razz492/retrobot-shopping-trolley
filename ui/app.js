@@ -461,7 +461,7 @@ const dev = {
   draw(menu, error = "") {
     const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-dev="${n}">${n}</button>`).join("");
     $("#dev").innerHTML = `<div class="panel"><h2>Developer options</h2>${menu
-      ? `<button class="btn" data-dev="${info.kiosk === "full" ? "window" : "full"}">${info.kiosk === "full" ? "Exit full screen" : "Back to full screen"}</button><button class="btn stop" data-dev="close">Close the trolley screen</button>`
+      ? `<button class="btn" data-dev="${info.kiosk === "full" ? "window" : "full"}">${info.kiosk === "full" ? "Exit full screen" : "Back to full screen"}</button>${info.sensor_test ? `<button class="btn" data-dev="sensors">Sensor test</button>` : ""}<button class="btn stop" data-dev="close">Close the trolley screen</button>`
       : `<p class="dots" aria-label="${this.pin.length} digits entered">${this.pin ? "●".repeat(this.pin.length) : "Enter the PIN"}</p><p class="error" role="alert">${esc(error)}</p>
         <div class="pad">${keys}<button data-dev="del">Delete</button><button data-dev="0">0</button><button class="ok" data-dev="unlock">OK</button></div>`}
       <button class="btn plain" data-dev="hide">Cancel</button></div>`;
@@ -475,7 +475,10 @@ const dev = {
     let error = "The trolley is not answering. Please try again.";
     try {
       const r = await fetch("/api/dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: this.pin, do: key }) });
-      if (r.ok) return key === "unlock" ? this.draw(true) : this.hide();
+      if (r.ok) {
+        if (key === "sensors") toast("Opening the sensor test. This takes a few seconds.");
+        return key === "unlock" ? this.draw(true) : this.hide();
+      }
       error = (await r.json()).error;
     } catch (e) { console.warn("dev", e); }
     this.pin = ""; this.draw(false, error);

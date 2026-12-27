@@ -53,7 +53,7 @@ def make_handler(cfg, store, session, kiosk):
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
             if path == "/api/info":
-                return self.reply(200, {**info, "kiosk": kiosk.mode()})
+                return self.reply(200, {**info, "kiosk": kiosk.mode(), "sensor_test": bool(cfg["sensor_test"])})
             if path == "/api/events":
                 return self.events()
             path = "/index.html" if path == "/" else path
@@ -177,7 +177,8 @@ def main():
     session = Session(cfg, store, robot)
     stop = threading.Event()
     threading.Thread(target=run_loop, args=(session, stop), daemon=True).start()
-    server = Server((cfg["host"], cfg["port"]), make_handler(cfg, store, session, Kiosk(cfg["dev_pin"])))
+    kiosk = Kiosk(cfg["dev_pin"], cfg["sensor_test"])
+    server = Server((cfg["host"], cfg["port"]), make_handler(cfg, store, session, kiosk))
 
     if not cfg["mobile_api"]["poll_url"]:
         try:
@@ -198,6 +199,7 @@ def main():
     finally:
         robot.stop()
         robot.close()
+        kiosk.close()
 
 
 if __name__ == "__main__":
