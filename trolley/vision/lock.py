@@ -11,6 +11,7 @@ SAME, KEEP, MARGIN = 0.65, 0.58, 0.10   # looks: surely the same person / good e
 BACK = 0.75                         # looks: needed to pick someone up again after they were out of sight
 HIDDEN, LOST = 0.4, 3.0             # seconds out of sight before the trolley waits / gives up
 BLINK = 0.7                         # seconds a problem may last before the scan starts over
+FLOW, FLOW_LOOK = 0.5, 0.65           # overlap and likeness between two pictures in a row: never left our sight
 CONFIRM = 3                         # pictures in a row needed to recognise someone who comes back
 
 
@@ -34,6 +35,7 @@ class PersonLock:
         self.box = self.dist = self.seen = self.start = self.last = None
         self.looks, self.anchors, self.recent = [], None, []
         self.speed, self.streak, self.streak_box, self.target = 0.0, 0, None, None
+        self.before = None              # the locked person in the previous picture, if there was no doubt
 
     def scan(self):
         self.idle()
@@ -113,6 +115,7 @@ class PersonLock:
         if gap > LOST:
             self.state, self.hint, self.dist = "lost", None, None
             return None
+        before, self.before = self.before, None
         like = [self.looks_like(p["emb"]) for p in people]
         width = self.box[2] - self.box[0]
         reach = max(0.6 * width, 0.06) + 0.5 * gap          # how far they can have moved in the picture
@@ -121,6 +124,11 @@ class PersonLock:
                 and (p["dist"] is None or self.dist is None or abs(p["dist"] - self.dist) < 0.5 + 1.5 * gap)]
         best = max(range(len(people)), key=like.__getitem__, default=None)
         if gap <= HIDDEN:
+            i = self._flow(people, like, before)
+            if i is not None:
+                others = max((like[j] for j in range(len(people)) if j != i), default=-1)
+                self._take(people[i], like[i], t, clean=others < SAME - MARGIN)
+                return i
             if not near:
                 return None
             i = max(near, key=like.__getitem__)
@@ -142,12 +150,28 @@ class PersonLock:
         self._take(people[best], like[best], t, clean=False)
         return best
 
+    def _flow(self, people, like, before):
+        """The person who was locked one picture ago and has hardly moved since, with nobody touching them.
+
+        Up close or bending down they stop looking like their scan, but they are still the same person."""
+        if before is None:
+            return None
+        i = max(range(len(people)), key=lambda j: iou(before["box"], people[j]["box"]), default=None)
+        if i is None or iou(before["box"], people[i]["box"]) < FLOW or float(before["emb"] @ people[i]["emb"]) < FLOW_LOOK:
+            return None
+        if before["dist"] and people[i]["dist"] and abs(before["dist"] - people[i]["dist"]) > 0.4:
+            return None
+        if any(iou(people[i]["box"], p["box"]) > 0.02 or like[j] > like[i] + MARGIN
+               for j, p in enumerate(people) if j != i):
+            return None
+        return i
+
     def _take(self, p, like, t, clean):
         dt = t - self.seen
         if 0 < dt < 0.5:
             v = (middle(p["box"]) - middle(self.box)) / dt
             self.speed = 0.7 * self.speed + 0.3 * max(-1.0, min(1.0, v))
-        self.box, self.seen, self.streak, self.streak_box = p["box"], t, 0, None
+        self.box, self.seen, self.streak, self.streak_box, self.before = p["box"], t, 0, None, p
         if p["dist"] is not None:
             self.dist = p["dist"]
         # Learn new angles (their back, for example), only when nobody could be mixed up with them.

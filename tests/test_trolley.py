@@ -136,6 +136,15 @@ class OnePerson(unittest.TestCase):
         self.assertEqual((i, s["state"], s["visible"], s["distance"]), (None, "locked", False, None))
         self.assertEqual(self.see(2, (.5, 1.5, self.BEN))[1]["state"], "lost")
 
+    def test_keeps_someone_who_never_left_the_picture(self):
+        self.locked()
+        turn = lambda a: np.cos(a) * self.ANNA + np.sin(a) * np.eye(8)[2]
+        for a in np.linspace(0, 1.3, 14):            # ends up looking nothing like the scan
+            i, s = self.see(.1, (.5, 1.0, turn(a)))
+        self.assertEqual((i, s["visible"]), (0, True))
+        self.assertEqual(self.see(1, (.5, 1.0, turn(1.3)))[0], 0)
+        self.assertIsNone(self.see(.5, (.5, 1.0, self.BEN))[0])
+
     def test_picks_the_same_person_up_again(self):
         self.locked()
         self.see(1.5)
