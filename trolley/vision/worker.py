@@ -62,7 +62,8 @@ class VideoFile:
 
 
 class Worker:
-    def __init__(self, video):
+    def __init__(self, video, log=""):
+        self.log = open(log, "w", buffering=1) if log else None
         self.video, self.lock = video, PersonLock()
         self.mode, self.seq, self.changed = "idle", 0, threading.Condition()
         self.out, self.jpeg, self.n = {"state": "none", "seq": 0}, None, 0
@@ -119,6 +120,10 @@ class Worker:
                 out["x"] = p["dist"]                # metres ahead of the camera, and to its left
                 out["y"] = round(-((p["px"][0] + p["px"][2]) / 2 - cam.cx) / cam.fx * p["dist"], 2)
             self.out = out
+            if self.log and self.log.tell() < 50_000_000:
+                self.log.write(json.dumps({**out, "target": i, "seen": [
+                    {"box": [round(v, 3) for v in p["box"]], "dist": p["dist"], "emb": [round(float(v), 3) for v in p["emb"]]}
+                    for p in found]}) + "\n")
             self.draw(img, found, i)
 
     def draw(self, img, found, target):
@@ -194,13 +199,14 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--port", type=int, default=8092)
     a.add_argument("--video", default="")
+    a.add_argument("--log", default="")
     a = a.parse_args()
     if not sys.stdin.isatty():
         def follow_parent():
             sys.stdin.buffer.read()              # ends when the app that started us is gone
             os._exit(0)
         threading.Thread(target=follow_parent, daemon=True).start()
-    worker = Worker(a.video)
+    worker = Worker(a.video, a.log)
     server = ThreadingHTTPServer(("127.0.0.1", a.port), handler(worker))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()

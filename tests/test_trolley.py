@@ -112,16 +112,17 @@ class OnePerson(unittest.TestCase):
         self.assertEqual(self.see(4, (.5, 0.4, self.ANNA))[1]["hint"], "near")
         self.assertEqual(self.see(4, (.1, 1.5, self.ANNA))[1]["hint"], "side")
         self.assertEqual(self.see(4, (.3, 1.5, self.ANNA), (.7, 1.5, self.BEN))[1]["hint"], "crowd")
-        self.assertEqual(self.see(2, (.5, 1.5, self.ANNA))[1]["state"], "scanning")
-        self.assertEqual(self.see(1, (.5, 1.5, self.ANNA), (.8, 4.0, self.BEN))[1]["state"], "locked")
+        self.assertEqual(self.see(1, (.5, 1.5, self.ANNA))[1]["state"], "scanning")
+        self.assertEqual(self.see(1, (.5, 1.5, self.ANNA), (.8, 2.3, self.BEN))[1]["state"], "locked")
 
     def test_a_missed_picture_does_not_restart_the_scan(self):
-        self.see(1.5, (.5, 1.5, self.ANNA))
+        self.see(.8, (.5, 1.5, self.ANNA))
         self.see(.2)
-        self.assertEqual(self.see(1.2, (.5, 1.5, self.ANNA))[1]["state"], "locked")
+        self.see(.3, (.5, 1.5, self.ANNA), (.8, 1.6, self.BEN))      # someone squeezes past
+        self.assertEqual(self.see(.5, (.5, 1.5, self.ANNA))[1]["state"], "locked")
 
     def test_someone_swapping_in_restarts_the_scan(self):
-        self.see(2, (.5, 1.5, self.ANNA))
+        self.see(1, (.5, 1.5, self.ANNA))
         self.assertEqual(self.see(1, (.5, 1.5, self.BEN))[1]["state"], "scanning")
 
     def locked(self):

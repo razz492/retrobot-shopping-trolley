@@ -130,13 +130,15 @@ Rubik font (OFL, `ui/fonts/OFL.txt`), qrcode-generator (MIT, header in the file)
 
 This sets up the camera software in `.venv` and turns on `vision` in `config/local.json`. After **Follow me**, the
 trolley looks for one person standing 1 to 2 metres in front of the camera, learns their clothes and shape for about
-2.5 seconds, and locks on to them. No face recognition, and no pictures are saved or sent anywhere.
+1.5 seconds, and locks on to them. No face recognition, and no pictures are saved or sent anywhere.
 
 - Other people are ignored. When it isn't sure, it stands still instead of picking someone else.
 - Out of sight: it waits. The same person can step back in within 3 seconds; after that they scan again.
 - People dressed alike are the hard case. Test with your own staff uniforms.
 - It does not drive the wheels itself. With `"robot": "ros"` it tells your follow node when to go by publishing `follow` or
   `idle` on `/trolley/mode`. The person's position is at `http://127.0.0.1:8092/status`: `x` metres ahead of the camera, `y` metres to its left.
+- To find out why a lock fails, set `vision.log` to a file name in `config/local.json`: it records positions and
+  look-alike numbers (no pictures) of the last run. Turn it off again afterwards.
 - Only one program can use the camera at a time, so stop the ROS camera driver first.
 
 The rules and their limits are at the top of `trolley/vision/lock.py`.

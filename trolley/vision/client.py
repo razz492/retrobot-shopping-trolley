@@ -36,6 +36,8 @@ class VisionRobot:
         cmd = [str(python), "-m", "trolley.vision.worker", "--port", str(self.cfg["port"])]
         if self.cfg["video"]:
             cmd += ["--video", self.cfg["video"]]
+        if self.cfg["log"]:
+            cmd += ["--log", self.cfg["log"]]
         # The worker quits when this pipe closes, so it can't outlive the app.
         self.proc = subprocess.Popen(cmd, cwd=ROOT, stdin=subprocess.PIPE)
 

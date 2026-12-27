@@ -5,12 +5,12 @@ Every frame is a list of people: {"box": (x1, y1, x2, y2) as 0..1 of the picture
 """
 import numpy as np
 
-NEAR, FAR = 0.6, 2.8                # metres: where to stand while being scanned
-HOLD, MIN_LOOKS = 2.5, 12           # seconds of standing still, and the pictures needed, to lock on
+NEAR, FAR, APART = 0.5, 2.8, 0.6    # metres: where to stand while being scanned, and how far behind others must be
+HOLD, MIN_LOOKS = 1.5, 12           # seconds of standing still, and the pictures needed, to lock on
 SAME, KEEP, MARGIN = 0.65, 0.58, 0.10   # looks: surely the same person / good enough while in plain sight / lead over others
 BACK = 0.75                         # looks: needed to pick someone up again after they were out of sight
 HIDDEN, LOST = 0.4, 3.0             # seconds out of sight before the trolley waits / gives up
-BLINK = 0.5                         # seconds a person may be missed while being scanned
+BLINK = 0.7                         # seconds a problem may last before the scan starts over
 CONFIRM = 3                         # pictures in a row needed to recognise someone who comes back
 
 
@@ -57,37 +57,47 @@ class PersonLock:
     # ---- scanning ------------------------------------------------------------------
 
     def _restart(self, hint):
-        self.hint, self.start, self.looks, self.box, self.progress = hint, None, [], None, 0.0
+        self.hint, self.start, self.looks, self.box, self.progress, self.last = hint, None, [], None, 0.0, None
 
     def _scan(self, people, t):
+        def dist(i):
+            return people[i]["dist"] or 0.0         # no reading: right in front of the camera
         close = [i for i, p in enumerate(people) if p["dist"] is not None and p["dist"] <= FAR
                  or p["dist"] is None and p["box"][3] - p["box"][1] > 0.6]
-        if not close and self.last is not None and t - self.last < BLINK:
-            return None                # the detector missed a picture or two
-        if len(close) != 1:
-            self._restart("crowd" if close else "far" if people else "nobody")
+        blink = self.last is not None and t - self.last < BLINK
+        if not close:
+            if not blink:                           # the detector may miss a picture or two
+                self._restart("far" if people else "nobody")
             return None
-        self.last = t
-        p = people[close[0]]
-        if p["dist"] is None or p["dist"] < NEAR:
-            self._restart("near")
-        elif not 0.2 < middle(p["box"]) < 0.8:
-            self._restart("side")
-        elif self.box is not None and iou(self.box, p["box"]) < 0.6:
-            self._restart("still")
+        who = min(close, key=dist)
+        if self.box is not None:                    # stay with the one already being scanned
+            same = max(close, key=lambda i: iou(self.box, people[i]["box"]))
+            who = same if iou(self.box, people[same]["box"]) > 0.3 else who
+        p, problem = people[who], None
+        if any(dist(i) < dist(who) + APART for i in close if i != who):
+            problem = "crowd"                       # people further back do not matter
+        elif dist(who) < NEAR:
+            problem = "near"
+        elif not 0.15 < middle(p["box"]) < 0.85:
+            problem = "side"
+        elif self.box is not None and iou(self.box, p["box"]) < 0.4:
+            problem = "still"
         elif len(self.looks) >= 3 and max(float(p["emb"] @ e) for e in self.looks) < 0.45:
-            self._restart("still")      # someone else stepped in
-        else:
-            if self.start is None:
-                self.start = t
-            self.box, self.dist, self.hint = p["box"], p["dist"], "ok"
-            self.looks.append(p["emb"])
-            self.progress = min(1.0, (t - self.start) / HOLD, len(self.looks) / MIN_LOOKS)
-            if self.progress >= 1:
-                step = max(1, len(self.looks) // 12)
-                self.anchors = np.array(self.looks[::step][:16])
-                self.state, self.seen, self.hint = "locked", t, None
-        return close[0]
+            problem = "still"                       # someone else stepped in
+        if problem:
+            if self.start is None or not blink:     # a short wobble only pauses the scan
+                self._restart(problem)
+            return who
+        if self.start is None:
+            self.start = t
+        self.last, self.box, self.dist, self.hint = t, p["box"], p["dist"], "ok"
+        self.looks.append(p["emb"])
+        self.progress = min(1.0, (t - self.start) / HOLD, len(self.looks) / MIN_LOOKS)
+        if self.progress >= 1:
+            step = max(1, len(self.looks) // 12)
+            self.anchors = np.array(self.looks[::step][:16])
+            self.state, self.seen, self.hint = "locked", t, None
+        return who
 
     # ---- following -----------------------------------------------------------------
 
