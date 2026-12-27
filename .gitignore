@@ -1,3 +1,4 @@
 __pycache__/
 config/local.json
 config/secrets.env
+.venv/

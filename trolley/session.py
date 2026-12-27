@@ -478,7 +478,8 @@ class Session:
         with self.lock:
             s = self.status
             t = {"rev": self.rev, "pose": s["pose"], "section": self.section, "progress": s["progress"],
-                 "distance": s["distance"], "battery": s["battery"]}
+                 "distance": s["distance"], "battery": s["battery"],
+                 "hint": s.get("hint"), "visible": s.get("visible", True)}
             if self.screen == "returning":
                 t["along"] = self.along
             if self.screen == "guiding" and self.legs:

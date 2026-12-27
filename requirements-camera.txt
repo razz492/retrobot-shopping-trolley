@@ -1,0 +1,4 @@
+openvino>=2024,<2026
+opencv-python-headless
+pyrealsense2
+numpy

@@ -263,3 +263,7 @@ main > * { flex: 1; }
 #dev .pad button { height: 4.5rem; border-radius: 1rem; background: var(--mist); font-size: 1.6rem; font-weight: 600; }
 #dev .pad .ok { background: var(--butter); }
 #dev .btn { min-height: 4.5rem; font-size: 1.4rem; }
+
+/* Camera picture while following */
+.following .cam { flex: 1; min-height: 0; width: 100%; margin: 1.5rem 0; object-fit: cover; border-radius: 1.5rem; background: #0b383b; }
+.lost .cam { display: none; }

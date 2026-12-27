@@ -12,6 +12,7 @@
   "locate_timeout": 20,
   "ui_lost_stop_seconds": 5,
   "scan_stream_url": "",
+  "vision": {"enabled": false, "python": ".venv/bin/python", "port": 8092, "video": "", "stand": "in front of my camera"},
   "mobile_api": {"open_url": "", "poll_url": "", "token_env": "TROLLEY_API_TOKEN", "timeout": 6},
   "phone_demo": {"port": 8091, "public_host": ""},
   "pair_seconds": 90,

@@ -176,6 +176,7 @@ function mount(screen) {
   $("#back").hidden = !["mode", "auto", "shopper", "list", "qr", "scan"].includes(screen);
   main.innerHTML = SCREENS[screen].html();
   screenEl = main.firstElementChild;
+  stream(null);
   SCREENS[screen].mount?.();
 }
 function onTick(t) {
@@ -275,6 +276,22 @@ const choice = (title, a, b) => `<section class="choice"><h1>${title}</h1><div c
 const message = (art, title, body) => `<section class="message"><div><h1>${title}</h1>${body}</div><div class="art">${art}</div></section>`;
 const stopName = (leg) => leg.checkout ? "Checkout" : sections[leg.section].name;
 
+// What to tell the person being scanned (see trolley/vision/lock.py).
+const HINTS = {
+  starting: "Waking up my camera", camera: "My camera isn't working", nobody: "Stand where I can see you",
+  far: "Come a little closer", near: "Take a step back", side: "Move to the middle",
+  crowd: "One person at a time, please", still: "Stand still, please", ok: "Stand still, please",
+};
+let camera = null;                  // the live picture being shown, if any
+function stream(img) {
+  if (camera) { camera.onerror = null; camera.removeAttribute("src"); }
+  camera = img;
+  if (!img) return;
+  const load = () => { if (camera === img) img.src = info.vision ? `${info.scan_stream_url}?${Date.now()}` : info.scan_stream_url; };
+  img.onerror = () => setTimeout(load, 1500);
+  load();
+}
+
 const SCREENS = {
   welcome: {
     html: () => `<section class="welcome"><div><h1>Hello! Shall we shop?</h1><p>I can carry, follow you or lead the way.</p><button class="btn" data-act="start">Start</button></div><div class="stage">${welcomeScene()}</div>${info.kiosk ? `<button class="gear" data-dev="open" aria-label="Developer options">${GEAR}</button>` : ""}</section>`,
@@ -316,30 +333,45 @@ const SCREENS = {
     ["guide", "guide", "Guide me", "Give me your list and I'll take you to each item"], ["follow", "follow", "Follow me", "Walk anywhere and I'll stay right behind you"]) },
 
   scan: {
-    html: () => `<section class="message scan"><div id="scan-text"></div><div class="finder">${info.scan_stream_url ? `<img src="${esc(info.scan_stream_url)}" alt="">` : ""}
-      ${svg("0 0 520 460", (info.scan_stream_url ? "" : person(260, 200, 1.25)) + '<path d="M90 110V60h50M430 110V60h-50M90 350v50h50M430 350v50h-50" fill="none" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path class="beam" d="M100 85h320" stroke="#ffd84d" stroke-width="6" opacity=".8"/>')}</div></section>`,
+    mount() { stream($(".finder img")); },
+    html: () => `<section class="message scan"><div id="scan-text"></div><div class="finder">${info.scan_stream_url ? '<img alt="">' : ""}
+      ${svg("0 0 520 460", (info.scan_stream_url ? "" : person(260, 200, 1.25)) + (info.vision ? "" : '<path d="M90 110V60h50M430 110V60h-50M90 350v50h50M430 350v50h-50" fill="none" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path class="beam" d="M100 85h320" stroke="#ffd84d" stroke-width="6" opacity=".8"/>'))}</div></section>`,
     update() {
       const failed = S.target === "timeout";
-      $(".beam").style.display = failed ? "none" : "";
+      if ($(".beam")) $(".beam").style.display = failed ? "none" : "";
+      const where = info.vision ? info.stand : "behind my handle";
       $("#scan-text").innerHTML = failed
-        ? `<h1>I couldn't see you clearly</h1><p>Stand on your own, 1 to 2 metres behind my handle, then try again.</p><button class="btn" data-act="rescan">Scan again</button>`
-        : `<h1>Stand still, please</h1><p>I'm learning what you look like. Stand 1 to 2 metres behind my handle, alone. I follow one person only.</p><div class="meter"><i></i></div>`;
+        ? `<h1>I couldn't see you clearly</h1><p>Stand on your own, 1 to 2 metres ${esc(where)}, then try again.</p><button class="btn" data-act="rescan">Scan again</button>`
+        : `<h1>Stand still, please</h1><p>I'm learning what you look like. Stand 1 to 2 metres ${esc(where)}, alone. I follow one person only.</p><div class="meter"><i></i></div>`;
     },
-    tick(t) { const m = $(".meter i"); if (m) m.style.width = t.progress * 100 + "%"; },
+    tick(t) {
+      const m = $(".meter i"), h = $("#scan-text h1"), say = info.vision && HINTS[t.hint || "starting"];
+      if (!m) return;
+      m.style.width = t.progress * 100 + "%";
+      if (say && h.textContent !== say) h.textContent = say;
+    },
   },
 
   following: {
-    html: () => `<section class="following"><div class="live"><h1></h1><p></p>${svg("0 0 620 380", '<path class="road" d="M-80 366h780" stroke="#ffd84d" stroke-width="10" stroke-dasharray="50 30"/><g class="walk">' + walking(712, 196, 1) + '</g><path class="link" d="M318 160h78M318 200h78" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 25"/><g class="roll"><g transform="translate(150 196) scale(-1 1)">' + goods + "</g>" + trolley(150, 196, 1, -1) + "</g>")}</div>
+    html: () => `<section class="following"><div class="live"><h1></h1><p></p>${info.vision ? '<img class="cam" alt="">' : svg("0 0 620 380", '<path class="road" d="M-80 366h780" stroke="#ffd84d" stroke-width="10" stroke-dasharray="50 30"/><g class="walk">' + walking(712, 196, 1) + '</g><path class="link" d="M318 160h78M318 200h78" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 25"/><g class="roll"><g transform="translate(150 196) scale(-1 1)">' + goods + "</g>" + trolley(150, 196, 1, -1) + "</g>")}</div>
       <aside class="ad"></aside><div class="foot"></div></section>`,
-    mount() { ad.start($(".ad")); },
+    mount() { ad.start($(".ad")); if (info.vision) stream($(".cam")); },
     update() {
       const lost = S.target === "lost";
       screenEl.classList.toggle("lost", lost);
       $("h1", screenEl).textContent = lost ? "I lost you" : "Following you";
-      $(".live p").textContent = lost ? "I've stopped. Come back to my handle and scan again." : "Walk at a normal pace. I follow only you.";
+      $(".live p").textContent = lost ? `I've stopped. ${info.vision ? "Stand " + info.stand : "Come back to my handle"} and scan again.` : "Walk at a normal pace. I follow only you.";
       $(".foot").innerHTML = (lost ? '<button class="btn" data-act="rescan">Scan me again</button>' : "") + `<button class="btn stop" data-act="stop">${lost ? "Finish" : "Stop following"}</button>`;
     },
-    tick(t) { if (S.target === "locked" && t.distance != null) $(".live p").textContent = `Walk at a normal pace. I'm ${t.distance.toFixed(1)} m behind you.`; },
+    tick(t) {
+      if (S.target !== "locked") return;
+      if (info.vision) {
+        const h = $(".live h1"), say = t.visible ? "Following you" : "Where are you?";
+        if (h.textContent !== say) h.textContent = say;
+        if (!t.visible) { $(".live p").textContent = "I'm waiting. Step back into view."; return; }
+      }
+      if (t.distance != null) $(".live p").textContent = `Walk at a normal pace. I'm ${t.distance.toFixed(1)} m ${info.vision ? "away from" : "behind"} you.`;
+    },
   },
 
   shopper: { html: () => choice("Do you have a list in our app?",

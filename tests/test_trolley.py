@@ -10,7 +10,14 @@ from trolley import store as st
 from trolley.__main__ import load_json
 from trolley.kiosk import Kiosk
 from trolley.robots.sim import SimRobot
+from trolley.vision.client import VisionRobot
 from trolley.session import ActionError, Session
+
+try:
+    import numpy as np
+    from trolley.vision.lock import PersonLock
+except ImportError:
+    np = None
 
 STORE = st.Store()
 
@@ -38,6 +45,101 @@ def until(s, cond, seconds=8):
 def do(s, *names):
     for n in names:
         s.act(n, {})
+
+
+class PersonFollowing(unittest.TestCase):
+    """The camera says who; the adapter drives only while that person is in sight."""
+
+    def setUp(self):
+        self.s = make()
+        self.v = self.s.robot = VisionRobot(self.s.robot, load_json("config.json"), start=False)
+        do(self.s, "start", "auto", "follow")
+
+    def news(self, **kw):
+        self.v.hear({"seq": self.v.seq, "t": time.monotonic(), **kw}, time.monotonic())
+        self.s.update()
+
+    def test_locks_waits_and_gives_up(self):
+        self.news(state="scanning", progress=0.4, hint="ok")
+        self.assertEqual((self.s.screen, self.s.tick()["progress"]), ("scan", 0.4))
+        self.news(state="locked", visible=True, distance=1.4)
+        self.news(state="locked", visible=True, distance=1.4)
+        self.assertEqual((self.s.screen, self.s.status["nav"]), ("following", "moving"))
+        self.news(state="locked", visible=False)
+        self.s.update()
+        self.assertEqual((self.s.target, self.s.status["nav"], self.s.tick()["visible"]), ("locked", "idle", False))
+        self.news(state="locked", visible=True, distance=1.5)
+        self.s.update()
+        self.assertEqual(self.s.status["nav"], "moving")
+        self.news(state="lost")
+        self.s.update()
+        self.assertEqual((self.s.target, self.s.status["nav"], self.v.want), ("lost", "idle", "idle"))
+
+    def test_stops_when_the_camera_process_goes_quiet(self):
+        self.news(state="locked", visible=True)
+        self.news(state="locked", visible=True)
+        self.v.news_t -= 1.5
+        self.s.update()
+        self.s.update()
+        self.assertEqual((self.s.target, self.s.status["nav"]), ("locked", "idle"))
+        self.v.news_t -= 2
+        self.s.update()
+        self.assertEqual(self.s.target, "lost")
+
+    def test_ignores_news_about_an_earlier_scan(self):
+        self.v.hear({"seq": self.v.seq - 1, "t": time.monotonic(), "state": "locked"}, time.monotonic())
+        self.s.update()
+        self.assertEqual(self.s.screen, "scan")
+
+
+@unittest.skipUnless(np, "needs numpy")
+class OnePerson(unittest.TestCase):
+    ANNA, BEN = (np.eye(8)[0], np.eye(8)[1]) if np else (None, None)
+
+    def setUp(self):
+        self.lock, self.t = PersonLock(), 0.0
+        self.lock.scan()
+
+    def see(self, seconds, *people):
+        for _ in range(round(seconds * 10)):
+            self.t += 0.1
+            i = self.lock.update([{"box": (x - .15, .1, x + .15, .9), "dist": d, "emb": e} for x, d, e in people], self.t)
+        return i, self.lock.status(self.t)
+
+    def test_scan_wants_one_person_close_and_still(self):
+        self.assertEqual(self.see(4)[1]["hint"], "nobody")
+        self.assertEqual(self.see(4, (.5, 4.0, self.ANNA))[1]["hint"], "far")
+        self.assertEqual(self.see(4, (.5, 0.4, self.ANNA))[1]["hint"], "near")
+        self.assertEqual(self.see(4, (.1, 1.5, self.ANNA))[1]["hint"], "side")
+        self.assertEqual(self.see(4, (.3, 1.5, self.ANNA), (.7, 1.5, self.BEN))[1]["hint"], "crowd")
+        self.assertEqual(self.see(2, (.5, 1.5, self.ANNA))[1]["state"], "scanning")
+        self.assertEqual(self.see(1, (.5, 1.5, self.ANNA), (.8, 4.0, self.BEN))[1]["state"], "locked")
+
+    def test_someone_swapping_in_restarts_the_scan(self):
+        self.see(2, (.5, 1.5, self.ANNA))
+        self.assertEqual(self.see(1, (.5, 1.5, self.BEN))[1]["state"], "scanning")
+
+    def locked(self):
+        self.see(3, (.5, 1.5, self.ANNA))
+        self.assertEqual(self.lock.state, "locked")
+
+    def test_never_takes_a_stranger(self):
+        self.locked()
+        self.assertEqual(self.see(1, (.5, 1.5, self.ANNA), (.8, 1.2, self.BEN))[0], 0)
+        i, s = self.see(2, (.5, 1.5, self.BEN))      # Ben stands exactly where Anna was
+        self.assertEqual((i, s["state"], s["visible"], s["distance"]), (None, "locked", False, None))
+        self.assertEqual(self.see(2, (.5, 1.5, self.BEN))[1]["state"], "lost")
+
+    def test_picks_the_same_person_up_again(self):
+        self.locked()
+        self.see(1.5)
+        i, s = self.see(.6, (.3, 1.5, self.BEN), (.7, 2.0, self.ANNA))
+        self.assertEqual((i, s["visible"]), (1, True))
+
+    def test_two_people_dressed_the_same_means_wait(self):
+        self.locked()
+        self.see(1)
+        self.assertIsNone(self.see(1, (.3, 1.5, self.ANNA), (.7, 1.5, self.ANNA))[0])
 
 
 class Data(unittest.TestCase):

@@ -8,5 +8,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - run: python3 -m pip install --break-system-packages numpy || python3 -m pip install numpy
       - run: python3 -m unittest
       - run: bash -n run.sh && bash -n install.sh
