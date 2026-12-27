@@ -93,7 +93,7 @@ class SimRobot:
             self._advance()
             dist = 1.0 + 0.15 * math.sin(time.monotonic()) if self.target == "locked" else None
             return {"pose": (self.x, self.y, self.th), "nav": self.nav, "target": self.target,
-                    "progress": self.progress, "distance": dist, "battery": 82, "boundary": False}
+                    "progress": self.progress, "distance": dist, "battery": None, "boundary": False}
 
     def close(self):
         pass
