@@ -281,6 +281,7 @@ const HINTS = {
   starting: "Waking up my camera", camera: "My camera isn't working", nobody: "Stand where I can see you",
   far: "Come a little closer", near: "Take a step back", side: "Move to the middle",
   crowd: "One person at a time, please", still: "Stand still, please", ok: "Stand still, please",
+  turn: "Now turn around slowly",
 };
 let camera = null;                  // the live picture being shown, if any
 function stream(img) {

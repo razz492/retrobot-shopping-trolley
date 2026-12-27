@@ -113,20 +113,21 @@ class OnePerson(unittest.TestCase):
         self.assertEqual(self.see(4, (.1, 1.5, self.ANNA))[1]["hint"], "side")
         self.assertEqual(self.see(4, (.3, 1.5, self.ANNA), (.7, 1.5, self.BEN))[1]["hint"], "crowd")
         self.assertEqual(self.see(1, (.5, 1.5, self.ANNA))[1]["state"], "scanning")
-        self.assertEqual(self.see(1, (.5, 1.5, self.ANNA), (.8, 2.3, self.BEN))[1]["state"], "locked")
+        self.assertEqual(self.see(6, (.5, 1.5, self.ANNA), (.8, 2.3, self.BEN))[1]["state"], "locked")
 
     def test_a_missed_picture_does_not_restart_the_scan(self):
         self.see(.8, (.5, 1.5, self.ANNA))
         self.see(.2)
         self.see(.3, (.5, 1.5, self.ANNA), (.8, 1.6, self.BEN))      # someone squeezes past
-        self.assertEqual(self.see(.5, (.5, 1.5, self.ANNA))[1]["state"], "locked")
+        self.assertEqual(self.see(.5, (.5, 1.5, self.ANNA))[1]["hint"], "turn")
+        self.assertEqual(self.see(5, (.5, 1.5, self.ANNA))[1]["state"], "locked")
 
     def test_someone_swapping_in_restarts_the_scan(self):
         self.see(1, (.5, 1.5, self.ANNA))
         self.assertEqual(self.see(1, (.5, 1.5, self.BEN))[1]["state"], "scanning")
 
     def locked(self):
-        self.see(3, (.5, 1.5, self.ANNA))
+        self.see(6.5, (.5, 1.5, self.ANNA))
         self.assertEqual(self.lock.state, "locked")
 
     def test_never_takes_a_stranger(self):
@@ -143,7 +144,16 @@ class OnePerson(unittest.TestCase):
             i, s = self.see(.1, (.5, 1.0, turn(a)))
         self.assertEqual((i, s["visible"]), (0, True))
         self.assertEqual(self.see(1, (.5, 1.0, turn(1.3)))[0], 0)
-        self.assertIsNone(self.see(.5, (.5, 1.0, self.BEN))[0])
+        self.assertIsNone(self.see(4, (.5, 1.0, turn(1.3)))[0])       # but not for ever
+
+    def test_learns_the_back_while_they_turn(self):
+        back = np.eye(8)[2]
+        self.see(1.6, (.5, 1.5, self.ANNA))
+        for a in np.linspace(0, np.pi / 2, 50):
+            self.see(.1, (.5, 1.5, np.cos(a) * self.ANNA + np.sin(a) * back))
+        self.assertEqual(self.lock.state, "locked")
+        self.see(1.5)
+        self.assertEqual(self.see(.5, (.4, 1.8, back))[0], 0)
 
     def test_picks_the_same_person_up_again(self):
         self.locked()

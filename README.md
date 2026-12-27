@@ -129,8 +129,8 @@ Rubik font (OFL, `ui/fonts/OFL.txt`), qrcode-generator (MIT, header in the file)
 ```
 
 This sets up the camera software in `.venv` and turns on `vision` in `config/local.json`. After **Follow me**, the
-trolley looks for one person standing 1 to 2 metres in front of the camera, learns their clothes and shape for about
-1.5 seconds, and locks on to them. No face recognition, and no pictures are saved or sent anywhere.
+trolley looks for one person standing 1 to 2 metres in front of the camera, learns their clothes and shape (standing still,
+then turning around slowly, about 6 seconds in all), and locks on to them. No face recognition, and no pictures are saved or sent anywhere.
 
 - Other people are ignored. When it isn't sure, it stands still instead of picking someone else.
 - Out of sight: it waits. The same person can step back in within 3 seconds; after that they scan again.
