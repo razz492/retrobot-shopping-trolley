@@ -13,6 +13,7 @@ cd smart-trolley
 ```
 
 - `./install.sh --autostart` also opens the screen at login and turns off screen blanking and locking.
+- `./install.sh --icon` puts a **RetroBot Trolley** icon on the desktop that opens the screen.
 - `./run.sh --server` starts it without a browser; open <http://localhost:8090>.
 - Alt+F4 closes the kiosk. Without a keyboard, tap the gear on the welcome screen and enter the developer PIN to
   leave full screen or close it. The PIN is `1234`; set your own with `"dev_pin": "..."` in `config/local.json`.

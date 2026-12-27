@@ -20,6 +20,10 @@ if [ -f config/secrets.env ]; then set -a; . config/secrets.env; set +a; fi
 
 [ "${1:-}" = --server ] && exec python3 -m trolley
 
+# One screen at a time: a second click on the desktop icon does nothing.
+exec 9> "${XDG_RUNTIME_DIR:-/tmp}/trolley-screen.lock"
+flock -n 9 || { echo "The trolley screen is already open." >&2; exit 0; }
+
 BROWSER=
 for b in chromium chromium-browser google-chrome google-chrome-stable firefox; do
   command -v "$b" >/dev/null && { BROWSER=$b; break; }
@@ -45,7 +49,7 @@ stop_browser() {
 
 # Keep the server alive for as long as the kiosk runs.
 ( trap 'kill "$pid" 2>/dev/null; wait "$pid"; exit' TERM INT
-  while true; do python3 -m trolley & pid=$!; wait "$pid"; sleep 1; done ) &
+  while true; do python3 -m trolley & pid=$!; wait "$pid"; sleep 1; done ) 9>&- &
 SERVER=$!
 trap 'stop_browser; kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null; rm -f "$TROLLEY_KIOSK_FILE"' EXIT
 trap 'exit' TERM INT HUP
@@ -89,9 +93,9 @@ while true; do
   MODE=$(cat "$TROLLEY_KIOSK_FILE")
   [ "$MODE" = close ] && break
   if [ "$MODE" = window ]; then
-    "$BROWSER" "${ARGS[@]}" "http://localhost:$PORT/" &
+    "$BROWSER" "${ARGS[@]}" "http://localhost:$PORT/" 9>&- &
   else
-    "$BROWSER" "${ARGS[@]}" "${FULL[@]}" "http://localhost:$PORT/" &
+    "$BROWSER" "${ARGS[@]}" "${FULL[@]}" "http://localhost:$PORT/" 9>&- &
   fi
   PID=$!
   wait "$PID"; CODE=$?

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Set up the trolley screen on an Ubuntu machine. Safe to run again.
 #   ./install.sh               install what is missing
+#   ./install.sh --icon        also put an icon on the desktop that opens the screen
 #   ./install.sh --autostart   also open the screen at login and turn off screen blanking
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
@@ -14,6 +15,24 @@ if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null 
 fi
 
 [ -f config/local.json ] || echo '{}' > config/local.json
+
+if [ "${1:-}" = --icon ]; then
+  DESK=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
+  mkdir -p "$DESK"
+  cat > "$DESK/trolley-screen.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=RetroBot Trolley
+Comment=Open the trolley screen
+Exec="$PWD/run.sh"
+Icon=$PWD/ui/icon.svg
+Terminal=false
+D
+  chmod +x "$DESK/trolley-screen.desktop"
+  # Ubuntu only opens desktop icons that are marked as trusted ("Allow Launching").
+  gio set "$DESK/trolley-screen.desktop" metadata::trusted true 2>/dev/null ||
+    echo "Right-click the new icon and choose Allow Launching."
+fi
 
 if [ "${1:-}" = --autostart ]; then
   mkdir -p ~/.config/autostart
