@@ -26,12 +26,29 @@ for b in chromium chromium-browser google-chrome google-chrome-stable firefox; d
 done
 [ -n "$BROWSER" ] || { echo "No Chromium, Chrome or Firefox found. Run ./install.sh first." >&2; exit 1; }
 
+# Developer options on the welcome screen: the server writes the wanted mode (full, window or close)
+# to this file and sends USR1, and the loop at the end restarts the browser that way.
+TROLLEY_KIOSK_FILE=$(mktemp) || exit 1
+export TROLLEY_KIOSK_FILE TROLLEY_KIOSK_PID=$$
+echo full > "$TROLLEY_KIOSK_FILE"
+SWITCH= PID= SERVER=
+trap 'SWITCH=1' USR1
+
+stop_browser() {
+  [ -n "$PID" ] || return 0
+  kill "$PID" 2>/dev/null
+  for _ in $(seq 50); do kill -0 "$PID" 2>/dev/null || break; sleep 0.1; done
+  kill -9 "$PID" 2>/dev/null
+  wait "$PID" 2>/dev/null
+  PID=
+}
+
 # Keep the server alive for as long as the kiosk runs.
 ( trap 'kill "$pid" 2>/dev/null; wait "$pid"; exit' TERM INT
   while true; do python3 -m trolley & pid=$!; wait "$pid"; sleep 1; done ) &
 SERVER=$!
-trap 'kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null' EXIT
-trap 'exit' TERM INT
+trap 'stop_browser; kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null; rm -f "$TROLLEY_KIOSK_FILE"' EXIT
+trap 'exit' TERM INT HUP
 
 for _ in $(seq 60); do
   python3 -c "import urllib.request as u; u.urlopen('http://127.0.0.1:$PORT/api/info', timeout=1)" 2>/dev/null && break
@@ -55,16 +72,31 @@ user_pref("apz.allow_zooming", false);
 user_pref("full-screen-api.warning.timeout", 0);
 JS
   export MOZ_USE_XINPUT2=1          # touch input on X11
-  ARGS=(--no-remote --profile "$PROFILE" --kiosk)
+  ARGS=(--no-remote --profile "$PROFILE")
+  FULL=(--kiosk)
 else
   [ -d "$HOME/snap/chromium" ] || [ -x /snap/bin/chromium ] && PROFILE="$HOME/snap/chromium/common/trolley-screen"
   mkdir -p "$PROFILE"
-  ARGS=(--kiosk --start-fullscreen --no-first-run --noerrdialogs --disable-session-crashed-bubble
+  FULL=(--kiosk --start-fullscreen)
+  ARGS=(--no-first-run --noerrdialogs --disable-session-crashed-bubble
     --disable-pinch --overscroll-history-navigation=0 --password-store=basic --ozone-platform-hint=auto
     --user-data-dir="$PROFILE")
 fi
 
 # A browser crash restarts it; closing it on purpose (Alt+F4) ends the kiosk.
-until "$BROWSER" "${ARGS[@]}" "http://localhost:$PORT/"; do
+while true; do
+  SWITCH=
+  MODE=$(cat "$TROLLEY_KIOSK_FILE")
+  [ "$MODE" = close ] && break
+  if [ "$MODE" = window ]; then
+    "$BROWSER" "${ARGS[@]}" "http://localhost:$PORT/" &
+  else
+    "$BROWSER" "${ARGS[@]}" "${FULL[@]}" "http://localhost:$PORT/" &
+  fi
+  PID=$!
+  wait "$PID"; CODE=$?
+  if [ -n "$SWITCH" ]; then stop_browser; continue; fi
+  PID=
+  [ "$CODE" = 0 ] && break
   sleep 2
 done

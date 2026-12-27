@@ -15,6 +15,7 @@
   "mobile_api": {"open_url": "", "poll_url": "", "token_env": "TROLLEY_API_TOKEN", "timeout": 6},
   "phone_demo": {"port": 8091, "public_host": ""},
   "pair_seconds": 90,
+  "dev_pin": "1234",
   "ros": {
     "map_frame": "map",
     "base_frame": "base_link",

@@ -1,10 +1,14 @@
 import copy
 import math
+import signal
+import tempfile
 import time
 import unittest
+from unittest import mock
 
 from trolley import store as st
 from trolley.__main__ import load_json
+from trolley.kiosk import Kiosk
 from trolley.robots.sim import SimRobot
 from trolley.session import ActionError, Session
 
@@ -51,6 +55,30 @@ class Data(unittest.TestCase):
             self.assertGreaterEqual(STORE._gap(*s["stop"]), st.CLEARANCE, s["id"])
             self.assertEqual(STORE.section_at(*s["stop"]), s["id"])
             self.assertGreater(STORE.edge(*s["stop"])[0], STORE.map["warn_distance"])
+
+
+class Developer(unittest.TestCase):
+    def test_pin_guards_the_kiosk_and_pauses_after_wrong_tries(self):
+        now = [0.0]
+        with tempfile.NamedTemporaryFile("w+") as f, mock.patch("trolley.kiosk.os.kill") as kill:
+            f.write("full"); f.flush()
+            k = Kiosk("4321", {"TROLLEY_KIOSK_FILE": f.name, "TROLLEY_KIOSK_PID": "99"}, lambda: now[0])
+            for _ in range(5):
+                self.assertRaisesRegex(ActionError, "Wrong", k.act, "0000", "window")
+            self.assertRaisesRegex(ActionError, "Too many", k.act, "4321", "window")
+            self.assertEqual(k.mode(), "full")
+            now[0] = 31
+            k.act("4321", "unlock")
+            self.assertRaises(ActionError, k.act, "4321", "reboot")
+            k.act("4321", "window")
+            self.assertEqual(k.mode(), "window")
+            time.sleep(0.5)
+            kill.assert_called_once_with(99, signal.SIGUSR1)
+
+    def test_off_without_run_sh(self):
+        k = Kiosk("4321", {})
+        self.assertIsNone(k.mode())
+        self.assertRaises(ActionError, k.act, "4321", "close")
 
 
 class Routing(unittest.TestCase):

@@ -171,7 +171,7 @@ function apply(state) {
   if (T) onTick(T);
 }
 function mount(screen) {
-  promo.hide(); map = null; ad.stop();
+  promo.hide(); map = null; ad.stop(); dev.hide();
   $("#bar").hidden = screen === "welcome";
   $("#back").hidden = !["mode", "auto", "shopper", "list", "qr", "scan"].includes(screen);
   main.innerHTML = SCREENS[screen].html();
@@ -277,7 +277,7 @@ const stopName = (leg) => leg.checkout ? "Checkout" : sections[leg.section].name
 
 const SCREENS = {
   welcome: {
-    html: () => `<section class="welcome"><div><h1>Hello! Shall we shop?</h1><p>I can carry, follow you or lead the way.</p><button class="btn" data-act="start">Start</button></div><div class="stage">${welcomeScene()}</div></section>`,
+    html: () => `<section class="welcome"><div><h1>Hello! Shall we shop?</h1><p>I can carry, follow you or lead the way.</p><button class="btn" data-act="start">Start</button></div><div class="stage">${welcomeScene()}</div>${info.kiosk ? `<button class="gear" data-dev="open" aria-label="Developer options">${GEAR}</button>` : ""}</section>`,
     mount() { find.text = find.section = ""; greeter.start(screenEl); },
   },
 
@@ -451,6 +451,37 @@ const SCREENS = {
   },
 };
 
+/* ---------- developer options (gear on the welcome screen, behind a PIN) ---------- */
+const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.2"/><path d="M12 5.5V2M12 22v-3.5M5.5 12H2M22 12h-3.5M7.4 7.4L5 5M19 19l-2.4-2.4M7.4 16.6L5 19M19 5l-2.4 2.4" stroke-width="3"/></g></svg>';
+const dev = {
+  pin: "", timer: null,
+  hide() { clearTimeout(this.timer); this.pin = ""; $("#dev").hidden = true; $("#dev").innerHTML = ""; },
+  // Close by itself, so that the menu is never left open for the next shopper.
+  wait() { clearTimeout(this.timer); this.timer = setTimeout(() => this.hide(), 30000); },
+  draw(menu, error = "") {
+    const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-dev="${n}">${n}</button>`).join("");
+    $("#dev").innerHTML = `<div class="panel"><h2>Developer options</h2>${menu
+      ? `<button class="btn" data-dev="${info.kiosk === "full" ? "window" : "full"}">${info.kiosk === "full" ? "Exit full screen" : "Back to full screen"}</button><button class="btn stop" data-dev="close">Close the trolley screen</button>`
+      : `<p class="dots" aria-label="${this.pin.length} digits entered">${this.pin ? "●".repeat(this.pin.length) : "Enter the PIN"}</p><p class="error" role="alert">${esc(error)}</p>
+        <div class="pad">${keys}<button data-dev="del">Delete</button><button data-dev="0">0</button><button class="ok" data-dev="unlock">OK</button></div>`}
+      <button class="btn plain" data-dev="hide">Cancel</button></div>`;
+    $("#dev").hidden = false; this.wait();
+  },
+  async press(key) {
+    if (key === "open") { this.pin = ""; return this.draw(); }
+    if (key === "hide") return this.hide();
+    if (key === "del") { this.pin = this.pin.slice(0, -1); return this.draw(); }
+    if (/^\d$/.test(key)) { this.pin = (this.pin + key).slice(0, 12); return this.draw(); }
+    let error = "The trolley is not answering. Please try again.";
+    try {
+      const r = await fetch("/api/dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: this.pin, do: key }) });
+      if (r.ok) return key === "unlock" ? this.draw(true) : this.hide();
+      error = (await r.json()).error;
+    } catch (e) { console.warn("dev", e); }
+    this.pin = ""; this.draw(false, error);
+  },
+};
+
 /* ---------- touch ---------- */
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
@@ -461,6 +492,7 @@ document.addEventListener("click", (e) => {
   else if (d.qty) changeQty(d.qty, +d.by);
   else if (d.pick) act("pick", { id: d.pick });
   else if (d.code) act("demo_link", { code: d.code });
+  else if (d.dev) dev.press(d.dev);
   else if ("promo" in d) promo.hide();
   else if ("zoom" in d) map.overview = !map.overview;
   else if ("sec" in d) { find.section = d.sec; find.text = $("#q").value = ""; drawResults(); $(".results").scrollTop = 0; }

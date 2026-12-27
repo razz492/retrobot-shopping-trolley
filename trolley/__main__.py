@@ -8,6 +8,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
+from .kiosk import Kiosk
 from .robots import make_robot
 from .session import ActionError, Session
 from .store import ROOT, Store, load_json
@@ -31,7 +32,7 @@ def load_config():
     return cfg
 
 
-def make_handler(cfg, store, session):
+def make_handler(cfg, store, session, kiosk):
     info = {"map": store.map, "products": list(store.products.values()), "ads": store.ads,
             "brand": cfg["brand"], "currency": cfg["currency"], "sim": cfg["robot"] == "sim",
             "scan_stream_url": cfg["scan_stream_url"],
@@ -52,7 +53,7 @@ def make_handler(cfg, store, session):
         def do_GET(self):
             path = unquote(urlsplit(self.path).path)
             if path == "/api/info":
-                return self.reply(200, info)
+                return self.reply(200, {**info, "kiosk": kiosk.mode()})
             if path == "/api/events":
                 return self.events()
             path = "/index.html" if path == "/" else path
@@ -63,11 +64,16 @@ def make_handler(cfg, store, session):
 
         def do_POST(self):
             # JSON only: a web page elsewhere cannot send this without a CORS preflight.
-            if self.path != "/api/action" or self.headers.get_content_type() != "application/json":
+            if self.path not in ("/api/action", "/api/dev") or self.headers.get_content_type() != "application/json":
                 return self.reply(404, {"error": "not found"})
             try:
                 n = int(self.headers.get("Content-Length", 0))
                 body = json.loads(self.rfile.read(min(n, 65536)))
+                if self.path == "/api/dev":
+                    if session.screen != "welcome":
+                        raise ActionError("Go back to the welcome screen first.")
+                    kiosk.act(body["pin"], body["do"])
+                    return self.reply(200, {"ok": True})
                 session.act(body.pop("action"), body)
                 self.reply(200, session.state())
             except ActionError as e:
@@ -171,7 +177,7 @@ def main():
     session = Session(cfg, store, robot)
     stop = threading.Event()
     threading.Thread(target=run_loop, args=(session, stop), daemon=True).start()
-    server = Server((cfg["host"], cfg["port"]), make_handler(cfg, store, session))
+    server = Server((cfg["host"], cfg["port"]), make_handler(cfg, store, session, Kiosk(cfg["dev_pin"])))
 
     if not cfg["mobile_api"]["poll_url"]:
         try:
