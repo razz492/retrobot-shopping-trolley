@@ -68,6 +68,14 @@ class VisionRobot:
         if news.get("seq") == self.seq and now - news.get("t", 0) < FRESH:
             self.news, self.news_t = news, news["t"]
 
+    def frame(self):
+        """The latest camera picture (JPEG), or None while the camera is off."""
+        try:
+            with urllib.request.urlopen(self.url + "/frame", timeout=1) as r:
+                return r.read()
+        except OSError:
+            return None
+
     # ---- the adapter surface -----------------------------------------------------------
 
     def _camera(self, want):

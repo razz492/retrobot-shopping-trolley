@@ -176,7 +176,7 @@ function mount(screen) {
   $("#back").hidden = !["mode", "auto", "shopper", "list", "qr", "scan"].includes(screen);
   main.innerHTML = SCREENS[screen].html();
   screenEl = main.firstElementChild;
-  stream(null);
+  live(null);
   SCREENS[screen].mount?.();
 }
 function onTick(t) {
@@ -284,13 +284,22 @@ const HINTS = {
   turn: "Now turn around slowly",
 };
 let camera = null;                  // the live picture being shown, if any
-function stream(img) {
-  if (camera) { camera.onerror = null; camera.removeAttribute("src"); }
-  camera = img;
-  if (!img) return;
-  const load = () => { if (camera === img) img.src = info.vision ? `${info.scan_stream_url}?${Date.now()}` : info.scan_stream_url; };
-  img.onerror = () => setTimeout(load, 1500);
-  load();
+// Picture by picture: Firefox can freeze a never-ending camera stream, and a lost picture here just means the next one.
+async function live(canvas) {
+  if (camera === canvas) return;
+  camera = canvas;
+  while (canvas && camera === canvas) {
+    let wait = 60;
+    try {
+      const r = await fetch("/api/camera", { cache: "no-store", signal: AbortSignal.timeout(2000) });
+      if (!r.ok) throw r.status;
+      const pic = await createImageBitmap(await r.blob());
+      if (canvas.width !== pic.width || canvas.height !== pic.height) { canvas.width = pic.width; canvas.height = pic.height; }
+      canvas.getContext("2d").drawImage(pic, 0, 0);
+      pic.close();
+    } catch { wait = 400; }         // camera still starting, or off
+    await new Promise((done) => setTimeout(done, wait));
+  }
 }
 
 const SCREENS = {
@@ -334,9 +343,9 @@ const SCREENS = {
     ["guide", "guide", "Guide me", "Give me your list and I'll take you to each item"], ["follow", "follow", "Follow me", "Walk anywhere and I'll stay right behind you"]) },
 
   scan: {
-    mount() { stream($(".finder img")); },
-    html: () => `<section class="message scan"><div id="scan-text"></div><div class="finder">${info.scan_stream_url ? '<img alt="">' : ""}
-      ${svg("0 0 520 460", (info.scan_stream_url ? "" : person(260, 200, 1.25)) + (info.vision ? "" : '<path d="M90 110V60h50M430 110V60h-50M90 350v50h50M430 350v50h-50" fill="none" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path class="beam" d="M100 85h320" stroke="#ffd84d" stroke-width="6" opacity=".8"/>'))}</div></section>`,
+    mount() { if (info.vision) live($(".finder canvas")); },
+    html: () => `<section class="message scan"><div id="scan-text"></div><div class="finder">${info.vision ? "<canvas></canvas>" : info.scan_stream_url ? `<img src="${esc(info.scan_stream_url)}" alt="">` : ""}
+      ${svg("0 0 520 460", (info.vision || info.scan_stream_url ? "" : person(260, 200, 1.25)) + (info.vision ? "" : '<path d="M90 110V60h50M430 110V60h-50M90 350v50h50M430 350v50h-50" fill="none" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path class="beam" d="M100 85h320" stroke="#ffd84d" stroke-width="6" opacity=".8"/>'))}</div></section>`,
     update() {
       const failed = S.target === "timeout";
       if ($(".beam")) $(".beam").style.display = failed ? "none" : "";
@@ -354,9 +363,9 @@ const SCREENS = {
   },
 
   following: {
-    html: () => `<section class="following"><div class="live"><h1></h1><p></p>${info.vision ? '<img class="cam" alt="">' : svg("0 0 620 380", '<path class="road" d="M-80 366h780" stroke="#ffd84d" stroke-width="10" stroke-dasharray="50 30"/><g class="walk">' + walking(712, 196, 1) + '</g><path class="link" d="M318 160h78M318 200h78" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 25"/><g class="roll"><g transform="translate(150 196) scale(-1 1)">' + goods + "</g>" + trolley(150, 196, 1, -1) + "</g>")}</div>
+    html: () => `<section class="following"><div class="live"><h1></h1><p></p>${info.vision ? '<canvas class="cam"></canvas>' : svg("0 0 620 380", '<path class="road" d="M-80 366h780" stroke="#ffd84d" stroke-width="10" stroke-dasharray="50 30"/><g class="walk">' + walking(712, 196, 1) + '</g><path class="link" d="M318 160h78M318 200h78" stroke="#ffd84d" stroke-width="12" stroke-linecap="round" stroke-dasharray="1 25"/><g class="roll"><g transform="translate(150 196) scale(-1 1)">' + goods + "</g>" + trolley(150, 196, 1, -1) + "</g>")}</div>
       <aside class="ad"></aside><div class="foot"></div></section>`,
-    mount() { ad.start($(".ad")); if (info.vision) stream($(".cam")); },
+    mount() { ad.start($(".ad")); if (info.vision) live($(".cam")); },
     update() {
       const lost = S.target === "lost";
       screenEl.classList.toggle("lost", lost);

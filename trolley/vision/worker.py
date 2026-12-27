@@ -1,6 +1,6 @@
 """Camera process for the person lock. The app starts it, so a camera fault can never stop the screen.
 
-Only this computer can reach it (127.0.0.1): GET /status, GET /stream (live picture), POST /mode.
+Only this computer can reach it (127.0.0.1): GET /status, GET /frame (the latest picture), POST /mode.
 The camera is on only while scanning or following (mode "scan"), and off in mode "idle". Nothing is saved.
 """
 import argparse
@@ -66,7 +66,7 @@ class Worker:
         self.log = open(log, "w", buffering=1) if log else None
         self.video, self.lock = video, PersonLock()
         self.mode, self.seq, self.changed = "idle", 0, threading.Condition()
-        self.out, self.jpeg, self.n = {"state": "none", "seq": 0}, None, 0
+        self.out, self.jpeg = {"state": "none", "seq": 0}, None
 
     def set_mode(self, mode, seq):
         if mode not in ("idle", "scan"):
@@ -146,7 +146,6 @@ class Worker:
         else:
             view = cv2.flip(view, 1)
         self.jpeg = cv2.imencode(".jpg", view, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
-        self.n += 1
 
 
 def handler(worker):
@@ -163,22 +162,14 @@ def handler(worker):
             path = self.path.split("?")[0]
             if path == "/status":
                 return self.reply(200, worker.out)
-            if path != "/stream":
+            jpg = worker.jpeg
+            if path != "/frame" or not jpg:
                 return self.reply(404, {})
             self.send_response(200)
-            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=f")
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(jpg)))
             self.end_headers()
-            n = -1
-            try:
-                while True:
-                    jpg = worker.jpeg
-                    if jpg and worker.n != n:
-                        n = worker.n
-                        self.wfile.write(b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg) + jpg + b"\r\n")
-                    time.sleep(0.04)
-            except OSError:
-                pass
+            self.wfile.write(jpg)
 
         def do_POST(self):
             if self.path != "/mode" or self.headers.get_content_type() != "application/json":

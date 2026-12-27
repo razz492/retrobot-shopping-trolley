@@ -35,8 +35,7 @@ def load_config():
 def make_handler(cfg, store, session, kiosk):
     info = {"map": store.map, "products": list(store.products.values()), "ads": store.ads,
             "brand": cfg["brand"], "currency": cfg["currency"], "sim": cfg["robot"] == "sim",
-            "scan_stream_url": "http://127.0.0.1:%d/stream" % cfg["vision"]["port"] if cfg["vision"]["enabled"]
-            else cfg["scan_stream_url"], "vision": cfg["vision"]["enabled"], "stand": cfg["vision"]["stand"],
+            "scan_stream_url": cfg["scan_stream_url"], "vision": cfg["vision"]["enabled"], "stand": cfg["vision"]["stand"],
             "demo_codes": {k: v["name"] for k, v in load_json("shoppers.json").items()}
             if not cfg["mobile_api"]["poll_url"] else {}}
 
@@ -55,6 +54,9 @@ def make_handler(cfg, store, session, kiosk):
             path = unquote(urlsplit(self.path).path)
             if path == "/api/info":
                 return self.reply(200, {**info, "kiosk": kiosk.mode(), "sensor_test": bool(cfg["sensor_test"])})
+            if path == "/api/camera":
+                jpg = session.robot.frame() if cfg["vision"]["enabled"] else None
+                return self.reply(200, jpg, "image/jpeg") if jpg else self.reply(404, {})
             if path == "/api/events":
                 return self.events()
             path = "/index.html" if path == "/" else path

@@ -75,7 +75,7 @@ main > * { flex: 1; }
 .scan { background: var(--petrol); color: #fff; }
 .scan p { color: #d3e6e4; }
 .finder { position: relative; height: 38rem; max-height: 100%; border-radius: 2rem; overflow: hidden; background: #0b383b; }
-.finder img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.finder img, .finder canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .finder svg { position: relative; width: 100%; height: 100%; }
 .finder .beam { animation: beam 2.2s ease-in-out infinite alternate; }
 @keyframes beam { to { transform: translateY(290px); } }
